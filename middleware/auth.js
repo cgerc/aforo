@@ -35,7 +35,7 @@ export function requireAuth(req, res, next) {
   }
 
   try {
-    const decoded = jwt.verify(token, jwtSecret);
+    const decoded = jwt.verify(token, jwtSecret, { algorithms: ['HS256'] });
     req.user = { id: decoded.id, email: decoded.email };
     return next();
   } catch (err) {

@@ -7,7 +7,9 @@
   "scripts": {
     "start": "node server.js",
     "migrate": "node scripts/migrate.js",
-    "test": "node --test ./test/seguridad.test.js ./test/ratelimit.test.js ./test/validacion.test.js"
+    "test": "node --test ./test/seguridad.test.js ./test/ratelimit.test.js ./test/validacion.test.js ./test/imagenes.test.js",
+    "build:css": "tailwindcss -c tailwind.config.cjs -i styles/tailwind.css -o public/css/app.css --minify",
+    "build": "npm run build:css && node scripts/version-assets.mjs"
   },
   "dependencies": {
     "@supabase/supabase-js": "^2.110.8",
@@ -22,12 +24,16 @@
     "node-cron": "^3.0.3",
     "pg": "^8.22.0",
     "qrcode": "^1.5.3",
-    "resend": "^6.18.1"
+    "resend": "^6.18.1",
+    "sharp": "^0.34.5"
   },
   "overrides": {
     "proxy-addr": "^2.0.8",
     "body-parser": "^1.20.9",
     "qs": "^6.16.2",
     "uuid": "^11.1.1"
+  },
+  "devDependencies": {
+    "tailwindcss": "^3.4.16"
   }
 }

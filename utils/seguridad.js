@@ -23,7 +23,7 @@ export function crearTokenOrden(qrSecret) {
   function orderConfirmTokenOk(orderId, provided) {
     if (!provided) return false;
     try {
-      const decoded = jwt.verify(String(provided), qrSecret);
+      const decoded = jwt.verify(String(provided), qrSecret, { algorithms: ['HS256'] });
       return !!decoded && decoded.scope === 'confirm' && String(decoded.order_id) === String(orderId);
     } catch (_) {
       return false;

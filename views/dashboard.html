@@ -4,12 +4,11 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Portal Organizadores - Vive Ticket</title>
-    <!-- Tailwind CSS -->
     <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png">
     <link rel="icon" type="image/png" sizes="32x32" href="/favicon-32x32.png">
     <link rel="icon" type="image/png" sizes="16x16" href="/favicon-16x16.png">
     <link rel="manifest" href="/site.webmanifest">
-    <script src="https://cdn.tailwindcss.com/3.4.16"></script>
+    <link rel="stylesheet" href="/css/app.css?v=b6997d1473">
     
     <!-- GUARDIA DE SEGURIDAD DE RUTA -->
     <script>
@@ -302,13 +301,62 @@
             const code = window.jsQR(imageData.data, imageData.width, imageData.height);
 
             if (code) {
-                resultado.textContent = `QR detectado: ${code.data}`;
-                status.textContent = 'Código QR leído correctamente.';
                 qrActivo = false;
+                validarQrEnPanel(code.data);
                 return;
             }
 
             qrFrameId = requestAnimationFrame(escanearFrameQR);
+        }
+
+        // Antes solo mostraba el texto del QR. Ahora valida la entrada en el servidor
+        // con el enlace del validador del taller al que pertenece el QR.
+        function tallerDelQr(texto) {
+            try {
+                const payload = String(texto).trim().split('.')[1];
+                const json = atob(payload.replace(/-/g, '+').replace(/_/g, '/'));
+                return JSON.parse(decodeURIComponent(escape(json))).taller_id;
+            } catch (e) { return null; }
+        }
+
+        async function validarQrEnPanel(texto) {
+            const resultado = document.getElementById('qr-resultado');
+            const status = document.getElementById('qr-status');
+            detenerEscanerQR();
+            const tallerId = tallerDelQr(texto);
+            const evento = listaEventosLocales.find((ev) => String(ev.id) === String(tallerId));
+            if (!evento) {
+                status.textContent = 'Código leído.';
+                resultado.className = 'text-sm font-semibold text-red-700';
+                resultado.textContent = '❌ Este QR no es una entrada de tus talleres.';
+                return;
+            }
+            status.textContent = 'Validando entrada en el servidor…';
+            resultado.className = 'text-sm font-semibold text-gray-700';
+            resultado.textContent = '';
+            try {
+                const res = await fetch('/api/validador/scan', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ qr_token: String(texto).trim(), organizador_token: String(evento.validador_token || evento.id) })
+                });
+                const data = await res.json().catch(() => ({}));
+                status.textContent = `Taller: ${evento.titulo || evento.id}. Pulsa "Iniciar cámara" para la siguiente.`;
+                if (res.ok && data.valid) {
+                    resultado.className = 'text-sm font-semibold text-emerald-700';
+                    resultado.textContent = `✅ ${data.message || 'Entrada válida.'} (Orden #${data.order_id})`;
+                } else if (res.status === 409) {
+                    resultado.className = 'text-sm font-semibold text-amber-700';
+                    resultado.textContent = `🚨 ${data.message || 'Esta entrada ya fue utilizada.'}`;
+                } else {
+                    resultado.className = 'text-sm font-semibold text-red-700';
+                    resultado.textContent = `❌ ${data.message || 'Entrada inválida o no autorizada.'}`;
+                }
+                if (navigator.vibrate) navigator.vibrate(res.ok && data.valid ? 200 : [100, 50, 100]);
+            } catch (e) {
+                resultado.className = 'text-sm font-semibold text-red-700';
+                resultado.textContent = '❌ Error de conexión al validar la entrada.';
+            }
         }
 
         function cerrarSesion() {

@@ -416,7 +416,7 @@ container.innerHTML = '';
 
                 <!-- El banner se muestra completo (sin recortar) en cualquier pantalla; el espacio
                      sobrante se llena con la misma imagen ampliada y difuminada. -->
-                <img src="${esc(urlConAncho(imagenPub, 400))}" aria-hidden="true" alt="" loading="lazy" decoding="async" class="absolute inset-0 w-full h-full object-cover object-center scale-125 blur-2xl opacity-90">
+                <img src="${esc(urlConAncho(imagenPub, 400))}" aria-hidden="true" alt="" loading="lazy" decoding="async" class="absolute inset-0 w-full h-full object-cover object-center scale-150 blur-2xl">
                 <img ${atributosImagen(imagenPub, '100vw')} ${idx === 0 ? 'fetchpriority="high" loading="eager"' : 'loading="lazy"'} decoding="async" class="relative w-full h-full object-contain object-center" alt="${esc(ev.titulo || 'Publicidad')}">
 
             `;

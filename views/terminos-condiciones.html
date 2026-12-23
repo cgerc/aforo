@@ -8,51 +8,27 @@
     <link rel="icon" type="image/png" sizes="32x32" href="/favicon-32x32.png">
     <link rel="icon" type="image/png" sizes="16x16" href="/favicon-16x16.png">
     <link rel="manifest" href="/site.webmanifest">
-    <script src="https://cdn.tailwindcss.com/3.4.16"></script>
-    <script>
-        tailwind.config = {
-            theme: {
-                extend: {
-                    fontFamily: {
-                        sans: ['"Proxima Nova"', 'Inter', '-apple-system', 'Helvetica Neue', 'Helvetica', 'Roboto', 'Arial', 'sans-serif'],
-                    },
-                    colors: {
-                        brand: {
-                            bg: '#F8FAF8',
-                            primary: '#26B488',
-                            'primary-hover': '#1FA078',
-                            mint: '#A0E1C9',
-                            'mint-dark': '#1B5E4B',
-                            dark: '#1E293B',
-                            muted: '#64748B',
-                            bar: '#52585B',
-                            'bar-light': '#4B5563',
-                        }
-                    }
-                }
-            }
-        }
-    </script>
+    <link rel="stylesheet" href="/css/app.css?v=ab4db7f09e">
 </head>
-<body class="bg-brand-bg text-[#1E293B] font-sans min-h-screen">
+<body class="bg-brand-bg text-[#1E293B] font-brand min-h-screen">
 
     <!-- NAVBAR -->
     <header class="w-full bg-[#F1F6EF] h-[72px] px-6 md:px-12 flex items-center justify-between border-b border-gray-100 sticky top-0 z-[1000]">
         <a href="index.html" class="flex items-center shrink-0 group">
-            <img src="logo.jpg" alt="Vive Ticket" class="h-11 md:h-13 w-auto object-contain transition-transform duration-200 group-hover:scale-105">
+            <img src="/logo-400.webp" width="400" height="97" alt="Vive Ticket" class="h-11 md:h-13 w-auto object-contain transition-transform duration-200 group-hover:scale-105">
         </a>
         <a href="checkout.html" class="text-sm font-semibold text-slate-800 hover:text-[#26B488] transition">← Volver a la compra</a>
     </header>
 
     <main class="max-w-3xl mx-auto px-6 py-12">
         <h1 class="text-3xl md:text-4xl font-black tracking-tight mb-2">Términos y Condiciones</h1>
-        <p class="text-sm text-[#64748B] mb-10 text-justify font-sans">Última actualización: septiembre de 2026. Al adquirir entradas a través de Vive Ticket aceptas los siguientes términos.</p>
+        <p class="text-sm text-[#64748B] mb-10 text-justify font-brand">Última actualización: septiembre de 2026. Al adquirir entradas a través de Vive Ticket aceptas los siguientes términos.</p>
 
         <div class="space-y-8">
 
             <section>
                 <h2 class="text-xl font-bold mb-3">PRIMERO-ANTECEDENTES</h2>
-                <p class="text-sm text-[#64748B] leading-relaxed text-justify font-sans">
+                <p class="text-sm text-[#64748B] leading-relaxed text-justify font-brand">
                    •	ASESORIAS E INVERSIONES CHACON SPA (Vive Ticket) es dueña o posee licencia para el uso del software, marca y demás derechos de autor y propiedad intelectual de la plataforma denominada “ASESORIAS E INVERSIONES CHACON SPA (Vive Ticket)”.
 
                     •	ASESORIAS E INVERSIONES CHACON SPA (Vive Ticket) es una aplicación informática, la cual incluye la Aplicación y el Sitio Web, al igual que cualquier subdominio del mismo, así como de cualquier otro Sitio Web a través del cual se ponga a disposición los servicios de ASESORIAS E INVERSIONES CHACON SPA (Vive Ticket) para la compra y venta de entradas y otros productos asociados a eventos de diversa índole, tales como espectáculos artísticos, culturales y/o deportivos, destacándose por su diseño, rapidez y seguridad en la prestación de dicho servicio. A su vez, comprende las aplicaciones para celular, tableta y demás dispositivos inteligentes, así como interfaces de programa de aplicaciones y todos los servicios asociados. En adelante el Sitio Web, la Aplicación, Software y los Servicios ASESORIAS E INVERSIONES CHACON SPA (Vive Ticket) se denominarán, conjuntamente, la “Plataforma ASESORIAS E INVERSIONES CHACON SPA (Vive Ticket)”, ya sea con su actual nombre o con cualquier otra denominación con la que pueda figurar en el futuro.
@@ -72,7 +48,7 @@
 
             <section>
                 <h2 class="text-xl font-bold mb-3">SEGUNDO- CONDICIONES DE VENTA</h2>
-                <p class="text-sm text-[#64748B] leading-relaxed text-justify font-sans">
+                <p class="text-sm text-[#64748B] leading-relaxed text-justify font-brand">
                    El precio final de cada entrada a través de ASESORIAS E INVERSIONES CHACON SPA (Vive Ticket) estará conformado por los siguientes conceptos:
 
 
@@ -103,7 +79,7 @@ ASESORIAS E INVERSIONES CHACON SPA (Vive Ticket) no tendrá vinculación alguna 
 
             <section>
                 <h2 class="text-xl font-bold mb-3">TERCERO- SOBRE LA ENTREGA DE ENTRADAS</h2>
-                <p class="text-sm text-[#64748B] leading-relaxed text-justify font-sans">
+                <p class="text-sm text-[#64748B] leading-relaxed text-justify font-brand">
                     Una vez confirmada la compra de la (s) entrada (s) por parte del Usuario, se le enviará a su correo electrónico, según la información que el Usuario entregó al momento de registrarse, el E-Ticket correspondiente. Cada E-ticket contiene un código “QR” u otro código propio, el cual será validado en la puerta de entrada donde se realizará el evento. 
 
                     El Usuario podrá imprimir su E-Ticket o presentarlo desde su celular, para poder asistir al evento. 
@@ -116,14 +92,14 @@ ASESORIAS E INVERSIONES CHACON SPA (Vive Ticket) no tendrá vinculación alguna 
 
             <section>
                 <h2 class="text-xl font-bold mb-3">CUARTO - SOBRE EL INGRESO</h2>
-                <p class="text-sm text-[#64748B] leading-relaxed text-justify font-sans">
+                <p class="text-sm text-[#64748B] leading-relaxed text-justify font-brand">
                     Para ingresar deberás presentar el código QR recibido, ya sea impreso o digital, junto con un documento de identidad. Cada QR es de uso personal e intransferible. El organizador se reserva el derecho de admisión, por motivos de seguridad, en caso se compruebe que un asistente porta armas blancas, alcohol u otro similar que afecte la seguridad del evento, se impedirá su acceso al mismo. 
                 </p>
             </section>
 
             <section>
                 <h2 class="text-xl font-bold mb-3">QUINTO -PROTECCIÓN DE DATOS Y POLÍTICA DE PRIVACIDAD</h2>
-                <p class="text-sm text-[#64748B] leading-relaxed text-justify font-sans">
+                <p class="text-sm text-[#64748B] leading-relaxed text-justify font-brand">
                     
                    El uso de los datos personales informados por el Usuario en su perfil deberá ser consentido previamente por éste y tendrá como fines los siguientes: (i) Validar las órdenes de compra de entradas; (ii) Mejorar la información y comercialización de los productos y servicios prestados por ASESORIAS E INVERSIONES CHACON SPA (Vive Ticket); (iii) Alimentar la base de datos de ASESORIAS E INVERSIONES CHACON SPA (Vive Ticket) con el fin de realizar tratamiento de datos automatizados para análisis de consumo por parte del Organizador del evento; (iv) Proponer mejoras en torno a la experiencia del Usuario respecto de los eventos a los cuales asiste; y, (v) Utilizarse para fines comerciales de ASESORIAS E INVERSIONES CHACON SPA (Vive Ticket) y del Organizador del evento en donde el cliente adquirió una entrada. ASESORIAS E INVERSIONES CHACON SPA (Vive Ticket) es el responsable de los datos recopilados de sus clientes. 
 
@@ -146,7 +122,7 @@ ASESORIAS E INVERSIONES CHACON SPA (Vive Ticket) no tendrá vinculación alguna 
 
             <section>
                 <h2 class="text-xl font-bold mb-3">SEXTO- RESPONSABILIDAD POR EVENTO</h2>
-                <p class="text-sm text-[#64748B] leading-relaxed text-justify font-sans">
+                <p class="text-sm text-[#64748B] leading-relaxed text-justify font-brand">
                    ASESORIAS E INVERSIONES CHACON SPA (Vive Ticket) actúa como mandatario de los Organizadores de eventos y se encarga de la venta de entradas y productos asociados a través de su Plataforma ASESORIAS E INVERSIONES CHACON SPA (Vive Ticket). Es por eso que es el Organizador el directo responsable sobre lo que suceda en el evento, cualquiera éste sea, sobre la cancelación o postergación del mismo y sobre la seguridad de los asistentes. ASESORIAS E INVERSIONES CHACON SPA (Vive Ticket) no tiene responsabilidad en todo ámbito relacionado con el evento y sólo es responsable de la página web y la venta de entradas a través de la misma. En caso de problemas durante el evento, cualquiera que éstos sean y que no tengan relación con el E-Ticket, favor comunicarse con el Organizador del mismo. En caso de tener problemas y no poder comunicarse con el productor del evento puede enviarnos un e-mail a contacto@viveticket.cl y nosotros remitiremos sus comentarios o quejas al productor del evento. 
 
                 El Organizador es quien ejecuta el proceso de validación de las entradas en el lugar que se desarrolla el evento. ASESORIAS E INVERSIONES CHACON SPA (Vive Ticket) podrá ser contratada adicionalmente por el Organizador para realizar el proceso de validación.
@@ -156,7 +132,7 @@ ASESORIAS E INVERSIONES CHACON SPA (Vive Ticket) no tendrá vinculación alguna 
 
             <section>
                 <h2 class="text-xl font-bold mb-3">SÉPTIMO- Inactividad de la Plataforma ASESORIAS E INVERSIONES CHACON SPA (Vive Ticket)</h2>
-                <p class="text-sm text-[#64748B] leading-relaxed text-justify font-sans">
+                <p class="text-sm text-[#64748B] leading-relaxed text-justify font-brand">
                    
 
         
@@ -174,7 +150,7 @@ ASESORIAS E INVERSIONES CHACON SPA (Vive Ticket) no tendrá vinculación alguna 
 
             <section>
                 <h2 class="text-xl font-bold mb-3">OCTAVO- SERVICIO DE ATENCIÓN AL CLIENTE</h2>
-                <p class="text-sm text-[#64748B] leading-relaxed text-justify font-sans">
+                <p class="text-sm text-[#64748B] leading-relaxed text-justify font-brand">
                    Ante cualquier duda o problema le sugerimos contactarnos, ya sea a través de nuestro e-mail contacto@viveticket.cl o a través de nuestras redes sociales, tales como nuestra cuenta en Instagram @viveticket.
 
                 </p>
@@ -182,7 +158,7 @@ ASESORIAS E INVERSIONES CHACON SPA (Vive Ticket) no tendrá vinculación alguna 
         </div>
 
         <div class="mt-12 text-center">
-            <a href="checkout.html" class="inline-block bg-[#26B488] hover:bg-[#1FA078] text-white font-bold px-8 py-3 rounded-full uppercase tracking-wider text-sm transition shadow-md">Volver a la compra</a>
+            <a href="checkout.html" class="inline-block bg-[#14805E] hover:bg-[#0F6E50] text-white font-bold px-8 py-3 rounded-full uppercase tracking-wider text-sm transition shadow-md">Volver a la compra</a>
         </div>
     </main>
 </body>

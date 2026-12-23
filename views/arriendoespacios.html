@@ -10,15 +10,16 @@
     <link rel="manifest" href="/site.webmanifest">
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap" rel="stylesheet">
-    <script src="https://cdn.tailwindcss.com/3.4.16"></script>
+    <link rel="preload" as="style" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap" onload="this.onload=null;this.rel='stylesheet'">
+    <noscript><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap"></noscript>
+    <link rel="stylesheet" href="/css/app.css?v=ab4db7f09e">
 </head>
 <body class="bg-[#F1F6EF] text-[#1E293B] font-sans">
 
     <!-- HEADER PROPIO (navbar completo solo en index.html) -->
     <header class="w-full bg-[#F1F6EF] px-4 md:px-8 xl:px-12 py-2.5 md:py-3 flex items-center justify-between border-b border-gray-100 sticky top-0 z-50">
         <a href="/" class="flex items-center shrink-0 group">
-            <img src="logo.jpg" alt="Vive Ticket" class="h-10 md:h-12 w-auto object-contain transition-transform duration-200 group-hover:scale-105">
+            <img src="/logo-400.webp" width="400" height="97" alt="Vive Ticket" class="h-10 md:h-12 w-auto object-contain transition-transform duration-200 group-hover:scale-105">
         </a>
         <a href="/" class="inline-flex items-center justify-center gap-1.5 text-[#135650] font-bold uppercase tracking-wider rounded-2xl px-4 sm:px-5 py-2.5 text-[11px] sm:text-xs whitespace-nowrap hover:bg-[#e0f4ec] transition duration-200 cursor-pointer">
             &larr; Volver al inicio
@@ -61,7 +62,7 @@
                     <textarea id="arriendo-descripcion" rows="4" placeholder="Cuéntanos de qué trata tu taller, duración, cupos..." class="w-full bg-[#F1F6EF] border border-gray-200 rounded-2xl px-4 py-3 text-sm focus:outline-none focus:ring-2 focus:ring-[#26B488] transition resize-y"></textarea>
                 </div>
                 <p id="arriendo-mensaje" class="text-sm font-semibold hidden"></p>
-                <button type="submit" class="w-full bg-[#22B07D] text-white font-black uppercase tracking-wider rounded-2xl px-6 py-4 text-sm hover:bg-[#1d9c6f] transition duration-200 cursor-pointer">
+                <button type="submit" class="w-full bg-[#14805E] text-white font-black uppercase tracking-wider rounded-2xl px-6 py-4 text-sm hover:bg-[#0F6E50] transition duration-200 cursor-pointer">
                     Enviar solicitud de arriendo
                 </button>
             </form>

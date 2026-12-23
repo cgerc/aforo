@@ -329,7 +329,7 @@ router.get('/me', async (req, res) => {
   const token = leerTokenSesion(req);
   if (!token) return res.status(401).json({ error: 'No autenticado.' });
   try {
-    const decoded = jwt.verify(token, jwtSecret);
+    const decoded = jwt.verify(token, jwtSecret, { algorithms: ['HS256'] });
     const r = await pool.query(
       'SELECT id, nombre, apellido, empresa, email, telefono FROM usuarios WHERE id = $1 LIMIT 1',
       [decoded.id]

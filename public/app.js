@@ -19,6 +19,19 @@ function esc(valor) {
     }[ch]));
 }
 
+// [RENDIMIENTO] Las imágenes de eventos llegan como /api/img/...?v=hash y el
+// servidor las entrega en WebP al ancho pedido (400, 800 o 1200 px).
+function urlConAncho(url, ancho) {
+    if (!url || !url.startsWith('/api/img/')) return url;
+    return url + (url.includes('?') ? '&' : '?') + 'w=' + ancho;
+}
+
+function atributosImagen(url, sizes) {
+    if (!url || !url.startsWith('/api/img/')) return `src="${esc(url)}"`;
+    const srcset = [400, 800, 1200].map((w) => `${esc(urlConAncho(url, w))} ${w}w`).join(', ');
+    return `src="${esc(urlConAncho(url, 800))}" srcset="${srcset}" sizes="${sizes}"`;
+}
+
 // Función de ayuda para normalizar texto (evita errores con tildes y mayúsculas)
 
 function normalizarTexto(texto) {
@@ -65,7 +78,7 @@ function renderizarSesion() {
 
         const nombre = usuario?.nombre || 'Organizador';
 
-        contenedor.innerHTML = `<a href="dashboard.html" class="text-amber-400 hover:text-amber-300 transition">Hola, ${esc(nombre)}</a>`;
+        contenedor.innerHTML = `<a href="dashboard.html" class="text-amber-700 hover:text-amber-800 font-bold transition">Hola, ${esc(nombre)}</a>`;
 
         return;
 
@@ -73,7 +86,9 @@ function renderizarSesion() {
 
 
 
-    contenedor.innerHTML = '<a href="login.html" class="text-slate-800 hover:text-black font-bold transition">Portal de organizadores</a>';
+    if (!contenedor.querySelector('a[href="login.html"]')) {
+        contenedor.innerHTML = '<a href="login.html" class="text-slate-800 hover:text-black font-bold transition">Portal de organizadores</a>';
+    }
 
 }
 
@@ -150,6 +165,27 @@ function formatearFechaLegible(fechaISO) {
 
 
 // 1. INICIALIZAR MAPA
+// [RENDIMIENTO] El mapa (Leaflet + mosaicos) se crea recién cuando su sección
+// se acerca a la pantalla, para no competir con la carga inicial de la portada.
+let listaPendienteMapa = null;
+
+function prepararMapaDiferido() {
+    const mapaContainer = document.getElementById('mapa');
+    if (!mapaContainer) return;
+    const crear = () => {
+        if (map) return;
+        inicializarMapa();
+        renderizarMarcadoresMapa(listaPendienteMapa || eventosData);
+    };
+    if (!('IntersectionObserver' in window)) return crear();
+    const observador = new IntersectionObserver((entradas) => {
+        if (entradas.some((e) => e.isIntersecting)) {
+            observador.disconnect();
+            crear();
+        }
+    }, { rootMargin: '400px 0px' });
+    observador.observe(mapaContainer);
+}
 
 function inicializarMapa() {
 
@@ -225,6 +261,8 @@ window.addEventListener('resize', () => {
 
 function renderizarMarcadoresMapa(lista = eventosData) {
 
+    listaPendienteMapa = lista;
+
     if (!map || !markersLayer) return;
 
 
@@ -251,7 +289,7 @@ function renderizarMarcadoresMapa(lista = eventosData) {
 
             const popupHTML = `
 
-                <div class="text-[#1E293B] font-sans p-1 min-w-[180px]">
+                <div class="text-[#1E293B] font-brand p-1 min-w-[180px]">
 
                     <strong class="text-sm block font-bold mb-1">${esc(ev.titulo)}</strong>
 
@@ -259,13 +297,13 @@ function renderizarMarcadoresMapa(lista = eventosData) {
 
                     <p class="text-xs text-[#64748B] mb-2">📍 ${esc(ev.direccion || '')} (${esc((ev.comuna || '').toUpperCase())})</p>
 
-                    <a href="https://www.google.com/maps?q=${Number(ev.lat)},${Number(ev.lng)}" target="_blank" rel="noopener noreferrer" class="inline-flex items-center gap-1 text-[10px] font-bold text-[#26B488] hover:text-[#1FA078] underline mb-3 cursor-pointer">
+                    <a href="https://www.google.com/maps?q=${Number(ev.lat)},${Number(ev.lng)}" target="_blank" rel="noopener noreferrer" class="inline-flex items-center gap-1 text-[10px] font-bold text-[#14805E] hover:text-[#0F6E50] underline mb-3 cursor-pointer">
                         Abrir en Google Maps
                     </a>
 
                     <p class="text-xs font-black text-[#1E293B] mb-3">Desde $${Number(precioMin).toLocaleString('es-CL')} CLP</p>
 
-                    <button onclick="irAlCheckout(${Number(ev.id)})" class="w-full bg-[#26B488] hover:bg-[#1FA078] text-white font-bold text-xs py-2 px-3 rounded-full cursor-pointer uppercase tracking-wider transition shadow active:scale-95">
+                    <button onclick="irAlCheckout(${Number(ev.id)})" class="w-full bg-[#14805E] hover:bg-[#0F6E50] text-white font-bold text-xs py-2 px-3 rounded-full cursor-pointer uppercase tracking-wider transition shadow active:scale-95">
 
                         Comprar entradas
 
@@ -376,7 +414,7 @@ container.innerHTML = '';
 
             slidePub.innerHTML = `
 
-                <img src="${esc(imagenPub)}" class="absolute inset-0 w-full h-full object-cover object-center" alt="${esc(ev.titulo || 'Publicidad')}">
+                <img ${atributosImagen(imagenPub, '100vw')} ${idx === 0 ? 'fetchpriority="high" loading="eager"' : 'loading="lazy"'} decoding="async" class="absolute inset-0 w-full h-full object-cover object-center" alt="${esc(ev.titulo || 'Publicidad')}">
 
             `;
 
@@ -418,13 +456,13 @@ container.innerHTML = '';
 
             <div class="absolute inset-0 bg-gradient-to-r from-black/85 via-black/55 to-transparent z-10"></div>
 
-            <img src="${esc(flyer)}" class="absolute inset-0 w-full h-full object-cover object-center" alt="${esc(ev.titulo)}">
+            <img ${atributosImagen(flyer, '100vw')} ${idx === 0 ? 'fetchpriority="high" loading="eager"' : 'loading="lazy"'} decoding="async" class="absolute inset-0 w-full h-full object-cover object-center" alt="${esc(ev.titulo)}">
 
             <div class="relative z-20 px-8 md:px-16 max-w-2xl text-white carousel-content">
 
                 <span class="inline-block bg-[#A0E1C9] text-[#065F46] text-sm font-bold uppercase tracking-wider px-7 py-3 rounded-full mb-3">${esc(ev.categoria || 'Evento')}</span>
 
-                <h1 class="text-3xl md:text-4xl font-extrabold text-white leading-tight mb-3">${esc(ev.titulo)}</h1>
+                <h2 class="text-2xl sm:text-3xl md:text-4xl font-extrabold text-white leading-tight mb-3">${esc(ev.titulo)}</h2>
 
                 <div class="flex items-center gap-2 mb-2">
                     <svg class="w-4 h-4 text-slate-200 shrink-0" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" d="M12 6v6h4.5m4.5 0a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
@@ -438,7 +476,7 @@ container.innerHTML = '';
 
                 <p class="text-sm text-slate-200 line-clamp-2 mb-6">${esc(ev.descripcion || '')}</p>
 
-                <button onclick="abrirModalInscripcion(${Number(ev.id)})" class="rounded-full ${estaSinCupo(ev) ? 'bg-zinc-500 hover:bg-zinc-500 opacity-80 cursor-not-allowed' : 'bg-[#26B488] hover:bg-[#1FA078] cursor-pointer'} text-white font-bold px-7 py-3 text-sm uppercase tracking-wider transition-all shadow-md active:scale-95">
+                <button onclick="abrirModalInscripcion(${Number(ev.id)})" class="rounded-full ${estaSinCupo(ev) ? 'bg-zinc-500 hover:bg-zinc-500 opacity-80 cursor-not-allowed' : 'bg-[#14805E] hover:bg-[#0F6E50] cursor-pointer'} text-white font-bold px-7 py-3 text-sm uppercase tracking-wider transition-all shadow-md active:scale-95">
                     ${estaSinCupo(ev) ? 'Sin cupo — Separa tu cupo para el próximo taller' : 'Próximamente — Recibe mayor información aquí'}
                 </button>
 
@@ -570,6 +608,7 @@ function renderizarGrillasPorCategoria(lista = eventosData) {
    
 
         grid.innerHTML = '';
+        grid.classList.remove('min-h-[520px]');
 
         const filtrados = lista.filter(e => e.categoria === cat);
 
@@ -577,7 +616,7 @@ function renderizarGrillasPorCategoria(lista = eventosData) {
 
         if (filtrados.length === 0) {
 
-            grid.innerHTML = `<p class="text-gray-400 text-sm col-span-3">No hay eventos disponibles en esta categoría por el momento.</p>`;
+            grid.innerHTML = `<p class="text-gray-500 text-sm col-span-3">No hay eventos disponibles en esta categoría por el momento.</p>`;
 
             return;
 
@@ -605,7 +644,7 @@ function renderizarGrillasPorCategoria(lista = eventosData) {
 
                 <div class="w-full bg-zinc-100 rounded-2xl h-64 flex items-center justify-center text-gray-400 font-bold mb-3 overflow-hidden relative">
 
-                    <img src="${esc(flyerImg)}" class="w-full h-full object-cover rounded-2xl" alt="${esc(ev.titulo)}">
+                    <img ${atributosImagen(flyerImg, '(min-width: 1024px) 400px, (min-width: 640px) 50vw, 100vw')} loading="lazy" decoding="async" width="400" height="256" class="w-full h-full object-cover rounded-2xl" alt="${esc(ev.titulo)}">
 
                 </div>
 
@@ -627,7 +666,7 @@ function renderizarGrillasPorCategoria(lista = eventosData) {
                     <button onclick="abrirModalInscripcion(${Number(ev.id)})" class="w-full ${estaSinCupo(ev) ? 'bg-zinc-200 hover:bg-zinc-200 text-zinc-500 border-zinc-200 cursor-not-allowed' : 'bg-[#A0E1C9]/20 hover:bg-[#A0E1C9]/40 text-[#1B5E4B] border-[#A0E1C9] cursor-pointer'} font-bold py-2.5 rounded-xl uppercase tracking-wider text-xs transition-colors border">
                         ${estaSinCupo(ev) ? 'Sin cupo — Separa tu cupo para el próximo taller' : 'Próximamente — Recibe mayor información'}
                     </button>
-                    <button onclick="${estaSinCupo(ev) ? 'return false' : `irAlCheckout(${Number(ev.id)})`}" ${estaSinCupo(ev) ? 'disabled' : ''} class="w-full ${estaSinCupo(ev) ? 'bg-zinc-300 text-zinc-500 cursor-not-allowed shadow-none' : 'bg-[#26B488] hover:bg-[#1FA078] text-white shadow-md active:scale-95 cursor-pointer'} font-bold py-3 rounded-xl uppercase tracking-wider text-sm transition-colors">
+                    <button onclick="${estaSinCupo(ev) ? 'return false' : `irAlCheckout(${Number(ev.id)})`}" ${estaSinCupo(ev) ? 'disabled' : ''} class="w-full ${estaSinCupo(ev) ? 'bg-zinc-300 text-zinc-500 cursor-not-allowed shadow-none' : 'bg-[#14805E] hover:bg-[#0F6E50] text-white shadow-md active:scale-95 cursor-pointer'} font-bold py-3 rounded-xl uppercase tracking-wider text-sm transition-colors">
                         ${estaSinCupo(ev) ? 'Sin cupos disponibles' : 'Comprar Entradas'}
                     </button>
                 </div>
@@ -762,13 +801,17 @@ function limpiarFiltrosBusqueda() {
 
 async function cargarDatosInicio() {
 
-    inicializarMapa();
+    prepararMapaDiferido();
 
-
+    // [RENDIMIENTO] Eventos y publicidad se piden en paralelo (antes, uno tras otro).
+    const pedidoEventos = fetch('/api/eventos', { credentials: 'same-origin' });
+    const pedidoPublicidad = fetch('/api/publicidad', { credentials: 'same-origin' });
+    pedidoEventos.catch(() => {});
+    pedidoPublicidad.catch(() => {});
 
     try {
 
-        const res = await fetch('/api/eventos', { cache: 'no-store', headers: { Accept: 'application/json' } });
+        const res = await pedidoEventos;
 
         const textoRespuesta = await res.text();
 
@@ -806,7 +849,7 @@ async function cargarDatosInicio() {
 
     try {
 
-        const resPub = await fetch('/api/publicidad', { cache: 'no-store', headers: { Accept: 'application/json' } });
+        const resPub = await pedidoPublicidad;
 
         const textoPub = await resPub.text();
 

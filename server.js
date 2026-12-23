@@ -19,6 +19,7 @@ import { requireAuth, usuarioEsDuenoDeEvento, leerTokenSesion } from './middlewa
 import { rateLimitCompartido as rateLimit } from './middleware/rateLimit.js';
 import { crearTokenOrden, calcularExpTicket, crearFirmaWebhookValida } from './utils/seguridad.js';
 import { validarImagen, validarEnlace } from './utils/validacion.js';
+import { FUENTES_IMAGEN, urlImagen, anchoValido, imagenOptimizada } from './utils/imagenes.js';
 
 // Importar rutas de autenticación
 import authRoutes from './routes/auth.js';
@@ -69,7 +70,7 @@ function tokenDeOrdenValido(order, token) {
   if (!token || !order) return false;
   if (order.qr_token && String(order.qr_token) === String(token)) return true;
   try {
-    const decoded = jwt.verify(String(token), qrSecret);
+    const decoded = jwt.verify(String(token), qrSecret, { algorithms: ['HS256'] });
     return !!decoded && String(decoded.order_id) === String(order.id);
   } catch (e) {
     return false;
@@ -105,7 +106,7 @@ async function accesoOrdenPermitido(req, order, accessFromBodyOrQuery) {
   for (const token of [bearerToken, cookieToken]) {
     if (!token) continue;
     try {
-      const decoded = jwt.verify(token, JWT_SECRET);
+      const decoded = jwt.verify(token, JWT_SECRET, { algorithms: ['HS256'] });
       if (decoded?.id && await usuarioEsDuenoDeEvento(decoded.id, order.taller_id)) return true;
     } catch (_) {}
   }
@@ -384,7 +385,8 @@ app.set('trust proxy', 1);
 
 // [SEGURIDAD] CSP con nonce por respuesta. Los <script> inline reciben un nonce
 // aleatorio inyectado al servir el HTML; así se elimina 'unsafe-inline' para
-// scripts. Se mantiene 'unsafe-eval' porque Tailwind Play CDN lo necesita.
+// scripts. Tailwind ya va compilado en /css/app.css (sin CDN). 'unsafe-eval' se mantiene
+// por las librerías de terceros (html2pdf/jsPDF y SDK de Mercado Pago).
 // script-src-attr se deja por compatibilidad con handlers existentes (defensa en
 // profundidad: el vector principal se corrige escapando toda salida HTML).
 app.use(helmet({ contentSecurityPolicy: false }));
@@ -393,7 +395,7 @@ app.use((req, res, next) => {
   res.locals.cspNonce = nonce;
   res.setHeader('Content-Security-Policy', [
     "default-src 'self'",
-    `script-src 'self' 'nonce-${nonce}' 'unsafe-eval' https://cdn.tailwindcss.com https://cdnjs.cloudflare.com https://cdn.jsdelivr.net https://unpkg.com https://sdk.mercadopago.com`,
+    `script-src 'self' 'nonce-${nonce}' 'unsafe-eval' https://cdnjs.cloudflare.com https://cdn.jsdelivr.net https://unpkg.com https://sdk.mercadopago.com`,
     "script-src-attr 'unsafe-inline'",
     "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
     "font-src 'self' data: https://fonts.gstatic.com",
@@ -408,6 +410,8 @@ app.use((req, res, next) => {
     "base-uri 'self'",
     "upgrade-insecure-requests"
   ].join('; '));
+  // [SEGURIDAD] Solo este sitio puede pedir la cámara (validador QR); nada más.
+  res.setHeader('Permissions-Policy', 'camera=(self), microphone=(), geolocation=(), usb=(), interest-cohort=()');
   next();
 });
 
@@ -496,8 +500,12 @@ app.use(express.json({ limit: '6mb' }));
 app.use(express.urlencoded({ limit: '6mb', extended: true }));
 app.use(express.static(path.join(__dirname, 'public'), {
   setHeaders: (res, filePath) => {
+    const versionado = Boolean(res.req?.query?.v);
     if (filePath.endsWith('.js') || filePath.endsWith('.css')) {
-      res.setHeader('Cache-Control', 'no-cache, must-revalidate');
+      // Con ?v=<hash> (npm run build) el archivo nunca cambia: caché de 1 año.
+      res.setHeader('Cache-Control', versionado ? 'public, max-age=31536000, immutable' : 'no-cache, must-revalidate');
+    } else if (/\.(webp|png|jpe?g|svg|ico|woff2?)$/i.test(filePath)) {
+      res.setHeader('Cache-Control', 'public, max-age=604800, stale-while-revalidate=86400');
     } else {
       res.setHeader('Cache-Control', 'public, max-age=3600');
     }
@@ -509,6 +517,44 @@ app.get('/favicon.ico', (req, res) => {
   res.sendFile(path.join(__dirname, 'public', 'favicon.ico'), (err) => {
     if (err) res.status(204).end();
   });
+});
+
+// IMÁGENES OPTIMIZADAS (WebP redimensionado desde el data URI guardado en la BD)
+// /api/img/:tipo/:id?w=400|800|1200&v=<hash>. Solo lectura y solo columnas de imagen.
+app.get('/api/img/:tipo/:id',
+  rateLimit({ windowMs: 60 * 1000, max: 300, keyFn: (req) => `img:${req.ip || 'x'}` }),
+  async (req, res) => {
+  try {
+    const fuente = FUENTES_IMAGEN[req.params.tipo];
+    const id = Number(req.params.id);
+    if (!fuente || !Number.isInteger(id) || id <= 0) return res.status(404).end();
+    if (!supabase) return res.status(503).end();
+
+    let consulta = supabase.from(fuente.tabla).select(fuente.columna).eq('id', id);
+    if (fuente.tabla === 'publicidad') consulta = consulta.eq('activo', true);
+    const { data, error } = await consulta.maybeSingle();
+    const valor = !error && data ? data[fuente.columna] : null;
+    if (!valor) return res.status(404).end();
+
+    // URL externa guardada: redirigir a ella.
+    if (!/^data:/i.test(valor)) {
+      const destino = validarImagen(valor);
+      return destino.ok && destino.value ? res.redirect(302, destino.value) : res.status(404).end();
+    }
+
+    const buffer = await imagenOptimizada(valor, anchoValido(req.query.w));
+    if (!buffer) return res.status(404).end();
+
+    // La URL lleva ?v=<hash del contenido>: si la imagen cambia, cambia la URL.
+    res.setHeader('Cache-Control', req.query.v
+      ? 'public, max-age=31536000, immutable'
+      : 'public, max-age=300, s-maxage=3600');
+    res.setHeader('Cross-Origin-Resource-Policy', 'same-site');
+    return res.type('image/webp').send(buffer);
+  } catch (err) {
+    console.error('Error sirviendo imagen optimizada:', err.message || err);
+    return res.status(500).end();
+  }
 });
 
 // RUTAS API
@@ -632,7 +678,7 @@ app.get('/api/eventos',
       id: evento.id,
       categorias: Array.isArray(evento.categorias) ? evento.categorias : [],
       fecha: evento.fecha || null,
-      imagen: evento.imagen || null,
+      imagen: urlImagen('evento', evento.id, evento.imagen),
       titulo: evento.titulo || 'Sin título',
       descripcion: evento.descripcion || '',
       categoria: evento.categoria || 'General',
@@ -643,9 +689,11 @@ app.get('/api/eventos',
       tickets_vendidos: evento.tickets_vendidos ?? 0,
       tickets_max: evento.tickets_max ?? 0,
       profesional_nombre: evento.profesional_nombre || '',
-      profesional_imagen: evento.profesional_imagen || null
+      profesional_imagen: urlImagen('profesional', evento.id, evento.profesional_imagen)
     }));
 
+    // [RENDIMIENTO] Respuesta pública e igual para todos: el CDN la reutiliza 15 s.
+    res.setHeader('Cache-Control', 'public, max-age=0, s-maxage=15, stale-while-revalidate=60');
     return res.json(eventos);
   } catch (error) {
     console.error('Error interno al leer eventos:', error.message || error);
@@ -892,9 +940,28 @@ app.delete('/api/eventos/:id', requireAuth, async (req, res) => {
       return res.status(403).json({ error: 'No tienes permiso para eliminar este evento.' });
     }
 
-    // 1. Eliminar en Supabase
+    // [SEGURIDAD] Nunca borrar compras pagadas ni entradas ya usadas (registro
+    // contable y de acceso). Si el evento tiene ventas, no se elimina.
+    let tieneVentas = false;
     if (supabase) {
-      await supabase.from('ordenes').delete().eq('taller_id', eventoIdNum);
+      const { count, error: errVentas } = await supabase
+        .from('ordenes')
+        .select('id', { count: 'exact', head: true })
+        .eq('taller_id', eventoIdNum)
+        .in('status', ['PAGADA', 'USADA']);
+      if (errVentas) return res.status(500).json({ error: 'No se pudo verificar las ventas del evento.' });
+      tieneVentas = (count || 0) > 0;
+    } else if (pool) {
+      const r = await pool.query(`SELECT 1 FROM ordenes WHERE taller_id = $1 AND status IN ('PAGADA','USADA') LIMIT 1`, [eventoIdNum]);
+      tieneVentas = r.rowCount > 0;
+    }
+    if (tieneVentas) {
+      return res.status(409).json({ error: 'Este evento tiene entradas vendidas y no se puede eliminar. Escríbenos si necesitas cancelarlo.' });
+    }
+
+    // 1. Eliminar en Supabase (solo quedan órdenes sin pagar)
+    if (supabase) {
+      await supabase.from('ordenes').delete().eq('taller_id', eventoIdNum).not('status', 'in', '(PAGADA,USADA)');
 
       const { error } = await supabase
         .from('eventos')
@@ -910,7 +977,7 @@ app.delete('/api/eventos/:id', requireAuth, async (req, res) => {
     // 2. Eliminar en BD local pool si aplica
     if (pool) {
       try {
-        await pool.query('DELETE FROM ordenes WHERE taller_id = $1', [eventoIdNum]);
+        await pool.query(`DELETE FROM ordenes WHERE taller_id = $1 AND status NOT IN ('PAGADA','USADA')`, [eventoIdNum]);
         await pool.query('DELETE FROM eventos WHERE id = $1', [eventoIdNum]);
       } catch (err) {
         console.warn('Advertencia borrando evento local:', err.message);
@@ -939,7 +1006,7 @@ app.get('/api/publicidad',
     const tokenSesion = leerTokenSesion(req);
     if (tokenSesion) {
       try {
-        const decoded = jwt.verify(tokenSesion, JWT_SECRET);
+        const decoded = jwt.verify(tokenSesion, JWT_SECRET, { algorithms: ['HS256'] });
         usuarioId = decoded?.id ?? null;
       } catch (_) { usuarioId = null; }
     }
@@ -964,7 +1031,7 @@ app.get('/api/publicidad',
     const lista = (data || []).map((pub) => ({
       id: pub.id,
       titulo: pub.titulo || '',
-      imagen: pub.imagen || '',
+      imagen: urlImagen('publicidad', pub.id, pub.imagen) || '',
       enlace: pub.enlace || null,
       created_at: pub.created_at || null
     }));
@@ -1074,7 +1141,7 @@ app.post('/api/create-preference',
   const tokenSesion = leerTokenSesion(req);
   if (tokenSesion) {
     try {
-      const decoded = jwt.verify(tokenSesion, JWT_SECRET);
+      const decoded = jwt.verify(tokenSesion, JWT_SECRET, { algorithms: ['HS256'] });
       usuarioSesionId = decoded?.id ?? null;
     } catch (_) { usuarioSesionId = null; }
   }
@@ -1845,7 +1912,7 @@ app.get('/api/entradas/:token', async (req, res) => {
     const ticket = await buscarEntradaPorToken(token);
     // Retrocompatibilidad: si el QR es un token legacy de la orden completa
     if (!ticket) {
-      const decoded = (() => { try { return jwt.verify(token, qrSecret); } catch { return null; } })();
+      const decoded = (() => { try { return jwt.verify(token, qrSecret, { algorithms: ['HS256'] }); } catch { return null; } })();
       if (decoded && decoded.order_id) {
         const order = await ordenLookup(decoded.order_id);
         if (order && (order.qr_token === token || (decoded.ticket_id == null))) {
@@ -1975,7 +2042,7 @@ app.get('/api/validador/info/:token', async (req, res) => {
 
 // VALIDAR CÓDIGO QR ESCANEADO DESDE VALIDADOR.HTML
 app.post('/api/validador/scan',
-  rateLimit({ windowMs: 60 * 1000, max: 30, keyFn: (req) => `scan:${req.ip || 'x'}` }),
+  rateLimit({ windowMs: 60 * 1000, max: 60, keyFn: (req) => `scan:${req.ip || 'x'}` }),
   async (req, res) => {
   try {
     const { qr_token, organizador_token, taller_id_actual } = req.body;
@@ -1990,7 +2057,7 @@ app.post('/api/validador/scan',
     // 1. Desencriptar el token JWT del QR
     let decoded;
     try {
-      decoded = jwt.verify(qr_token, qrSecretUsado);
+      decoded = jwt.verify(qr_token, qrSecretUsado, { algorithms: ['HS256'] });
     } catch (err) {
       return res.status(401).json({ valid: false, message: 'Código QR inválido o falsificado.' });
     }
@@ -2094,13 +2161,28 @@ app.post('/api/validador/scan',
       return res.status(400).json({ valid: false, message: `La entrada tiene estado: ${order.status}. No autorizada.` });
     }
 
+    // [SEGURIDAD] Marcado atómico: solo "gana" el escaneo que encuentra la orden
+    // todavía PAGADA. Dos lectores simultáneos ya no pueden aceptar la misma entrada.
+    let marcada = false;
     if (supabase) {
-      await supabase.from('ordenes').update({ status: 'USADA' }).eq('id', order.id);
+      const { data: filas, error: errUpd } = await supabase
+        .from('ordenes')
+        .update({ status: 'USADA' })
+        .eq('id', order.id)
+        .eq('status', 'PAGADA')
+        .select('id');
+      if (!errUpd) marcada = Array.isArray(filas) && filas.length > 0;
     }
-    try {
-      if (pool) await pool.query(`UPDATE ordenes SET status = 'USADA' WHERE id = $1`, [order.id]);
-    } catch (e) {
-      console.warn('No se pudo actualizar DB local pool:', e.message);
+    if (!marcada && pool) {
+      try {
+        const r = await pool.query(`UPDATE ordenes SET status = 'USADA' WHERE id = $1 AND status = 'PAGADA' RETURNING id`, [order.id]);
+        marcada = r.rowCount > 0;
+      } catch (e) {
+        console.warn('No se pudo actualizar DB local pool:', e.message);
+      }
+    }
+    if (!marcada) {
+      return res.status(409).json({ valid: false, message: '¡ALERTA! Esta entrada ya fue escaneada y utilizada.' });
     }
 
     return res.json({ valid: true, message: 'Entrada Válida. ¡Acceso permitido!', order_id: order.id });

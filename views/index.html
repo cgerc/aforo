@@ -8,6 +8,9 @@
     <meta name="theme-color" content="#F1F6EF">
     <!-- Leaflet CSS -->
     <link rel="stylesheet" href="/vendor/leaflet/leaflet.css" />
+    <!-- [RENDIMIENTO] Los datos se piden en paralelo con el CSS/JS, sin esperar a app.js -->
+    <link rel="preload" href="/api/eventos" as="fetch" crossorigin="anonymous">
+    <link rel="preload" href="/api/publicidad" as="fetch" crossorigin="anonymous">
     <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png">
     <link rel="icon" type="image/png" sizes="32x32" href="/favicon-32x32.png">
     <link rel="icon" type="image/png" sizes="16x16" href="/favicon-16x16.png">
@@ -195,6 +198,6 @@
 
     <!-- SCRIPTS -->
     <script src="/vendor/leaflet/leaflet.js" defer></script>
-    <script src="app.js?v=2cc3b2388f" defer></script>
+    <script src="app.js?v=7f0a845cda" defer></script>
 </body>
 </html>

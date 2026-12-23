@@ -804,8 +804,8 @@ async function cargarDatosInicio() {
     prepararMapaDiferido();
 
     // [RENDIMIENTO] Eventos y publicidad se piden en paralelo (antes, uno tras otro).
-    const pedidoEventos = fetch('/api/eventos', { cache: 'no-store', headers: { Accept: 'application/json' } });
-    const pedidoPublicidad = fetch('/api/publicidad', { cache: 'no-store', headers: { Accept: 'application/json' } });
+    const pedidoEventos = fetch('/api/eventos', { credentials: 'same-origin' });
+    const pedidoPublicidad = fetch('/api/publicidad', { credentials: 'same-origin' });
     pedidoEventos.catch(() => {});
     pedidoPublicidad.catch(() => {});
 

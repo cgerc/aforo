@@ -339,7 +339,7 @@
                     // guarda información no sensible para la interfaz.
                     localStorage.removeItem('token_ticketera');
                     localStorage.setItem('usuario_autenticado', 'true');
-                    localStorage.setItem('usuario_ticketera', JSON.stringify(data.usuario));
+                    localStorage.setItem('usuario_ticketera', JSON.stringify({ nombre: data.usuario.nombre || '' }));
                     window.location.href = 'dashboard.html';
                 } else if (isVerification) {
                     successDiv.innerText = '¡Correo verificado con éxito! Ya puedes iniciar sesión.';

@@ -19,7 +19,7 @@
                 if (!r.ok) throw new Error('sin sesión');
                 const data = await r.json();
                 localStorage.setItem('usuario_autenticado', 'true');
-                if (data.usuario) localStorage.setItem('usuario_ticketera', JSON.stringify(data.usuario));
+                if (data.usuario) localStorage.setItem('usuario_ticketera', JSON.stringify({ nombre: data.usuario.nombre || '' }));
             } catch (_) {
                 localStorage.removeItem('usuario_autenticado');
                 localStorage.removeItem('token_ticketera');

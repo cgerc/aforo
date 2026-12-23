@@ -26,6 +26,26 @@ function urlConAncho(url, ancho) {
     return url + (url.includes('?') ? '&' : '?') + 'w=' + ancho;
 }
 
+// Color promedio de una imagen (mismo origen) para rellenar el espacio que deja
+// un banner mostrado completo. Si el navegador no lo permite, queda el fondo oscuro.
+function aplicarColorPromedio(img, destino) {
+    try {
+        const c = document.createElement('canvas');
+        c.width = 8; c.height = 8;
+        const ctx = c.getContext('2d', { willReadFrequently: true });
+        ctx.drawImage(img, 0, 0, 8, 8);
+        const d = ctx.getImageData(0, 0, 8, 8).data;
+        let r = 0, g = 0, b = 0;
+        // Solo el borde de la imagen: es lo que queda pegado al relleno.
+        for (let y = 0; y < 8; y++) for (let x = 0; x < 8; x++) {
+            if (x > 0 && x < 7 && y > 0 && y < 7) continue;
+            const i = (y * 8 + x) * 4; r += d[i]; g += d[i + 1]; b += d[i + 2];
+        }
+        const n = 28;
+        destino.style.background = `rgb(${Math.round(r / n)}, ${Math.round(g / n)}, ${Math.round(b / n)})`;
+    } catch (e) { /* imagen de otro origen: se mantiene el fondo */ }
+}
+
 function atributosImagen(url, sizes) {
     if (!url || !url.startsWith('/api/img/')) return `src="${esc(url)}"`;
     const srcset = [400, 800, 1200].map((w) => `${esc(urlConAncho(url, w))} ${w}w`).join(', ');
@@ -415,8 +435,7 @@ container.innerHTML = '';
             slidePub.innerHTML = `
 
                 <!-- El banner se muestra completo (sin recortar) en cualquier pantalla; el espacio
-                     sobrante se llena con la misma imagen ampliada y difuminada. -->
-                <img src="${esc(urlConAncho(imagenPub, 400))}" aria-hidden="true" alt="" loading="lazy" decoding="async" class="absolute inset-0 w-full h-full object-cover object-center scale-150 blur-2xl">
+                     sobrante se rellena con el color promedio del propio banner. -->
                 <img ${atributosImagen(imagenPub, '100vw')} ${idx === 0 ? 'fetchpriority="high" loading="eager"' : 'loading="lazy"'} decoding="async" class="relative w-full h-full object-contain object-center" alt="${esc(ev.titulo || 'Publicidad')}">
 
             `;
@@ -430,6 +449,12 @@ container.innerHTML = '';
                 if (mapa) mapa.scrollIntoView({ behavior: 'smooth', block: 'center' });
 
             };
+
+            const imgPub = slidePub.querySelector('img');
+            if (imgPub) {
+                if (imgPub.complete && imgPub.naturalWidth) aplicarColorPromedio(imgPub, slidePub);
+                else imgPub.addEventListener('load', () => aplicarColorPromedio(imgPub, slidePub), { once: true });
+            }
 
             container.appendChild(slidePub);
 

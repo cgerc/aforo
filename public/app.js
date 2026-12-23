@@ -26,6 +26,29 @@ function urlConAncho(url, ancho) {
     return url + (url.includes('?') ? '&' : '?') + 'w=' + ancho;
 }
 
+// Color de fondo de una imagen (mismo origen) para rellenar el espacio que deja
+// un banner mostrado completo. Si el navegador no lo permite, queda el fondo oscuro.
+function aplicarColorPromedio(img, destino) {
+    try {
+        const c = document.createElement('canvas');
+        c.width = 8; c.height = 8;
+        const ctx = c.getContext('2d', { willReadFrequently: true });
+        ctx.drawImage(img, 0, 0, 8, 8);
+        const d = ctx.getImageData(0, 0, 8, 8).data;
+        // Solo el borde de la imagen (lo que queda pegado al relleno). Se usa la
+        // mediana por brillo para que líneas o dibujos del borde no oscurezcan el color.
+        const borde = [];
+        for (let y = 0; y < 8; y++) for (let x = 0; x < 8; x++) {
+            if (x > 0 && x < 7 && y > 0 && y < 7) continue;
+            const i = (y * 8 + x) * 4;
+            borde.push([d[i], d[i + 1], d[i + 2]]);
+        }
+        borde.sort((p, q) => (p[0] * 299 + p[1] * 587 + p[2] * 114) - (q[0] * 299 + q[1] * 587 + q[2] * 114));
+        const [r, g, b] = borde[Math.floor(borde.length / 2)];
+        destino.style.background = `rgb(${r}, ${g}, ${b})`;
+    } catch (e) { /* imagen de otro origen: se mantiene el fondo */ }
+}
+
 function atributosImagen(url, sizes) {
     if (!url || !url.startsWith('/api/img/')) return `src="${esc(url)}"`;
     const srcset = [400, 800, 1200].map((w) => `${esc(urlConAncho(url, w))} ${w}w`).join(', ');
@@ -414,7 +437,9 @@ container.innerHTML = '';
 
             slidePub.innerHTML = `
 
-                <img ${atributosImagen(imagenPub, '100vw')} ${idx === 0 ? 'fetchpriority="high" loading="eager"' : 'loading="lazy"'} decoding="async" class="absolute inset-0 w-full h-full object-cover object-center" alt="${esc(ev.titulo || 'Publicidad')}">
+                <!-- El banner se muestra completo (sin recortar) en cualquier pantalla; el espacio
+                     sobrante se rellena con el color promedio del propio banner. -->
+                <img ${atributosImagen(imagenPub, '100vw')} ${idx === 0 ? 'fetchpriority="high" loading="eager"' : 'loading="lazy"'} decoding="async" class="relative w-full h-full object-contain object-center" alt="${esc(ev.titulo || 'Publicidad')}">
 
             `;
 
@@ -427,6 +452,12 @@ container.innerHTML = '';
                 if (mapa) mapa.scrollIntoView({ behavior: 'smooth', block: 'center' });
 
             };
+
+            const imgPub = slidePub.querySelector('img');
+            if (imgPub) {
+                if (imgPub.complete && imgPub.naturalWidth) aplicarColorPromedio(imgPub, slidePub);
+                else imgPub.addEventListener('load', () => aplicarColorPromedio(imgPub, slidePub), { once: true });
+            }
 
             container.appendChild(slidePub);
 

@@ -26,7 +26,7 @@ function urlConAncho(url, ancho) {
     return url + (url.includes('?') ? '&' : '?') + 'w=' + ancho;
 }
 
-// Color promedio de una imagen (mismo origen) para rellenar el espacio que deja
+// Color de fondo de una imagen (mismo origen) para rellenar el espacio que deja
 // un banner mostrado completo. Si el navegador no lo permite, queda el fondo oscuro.
 function aplicarColorPromedio(img, destino) {
     try {
@@ -35,14 +35,17 @@ function aplicarColorPromedio(img, destino) {
         const ctx = c.getContext('2d', { willReadFrequently: true });
         ctx.drawImage(img, 0, 0, 8, 8);
         const d = ctx.getImageData(0, 0, 8, 8).data;
-        let r = 0, g = 0, b = 0;
-        // Solo el borde de la imagen: es lo que queda pegado al relleno.
+        // Solo el borde de la imagen (lo que queda pegado al relleno). Se usa la
+        // mediana por brillo para que líneas o dibujos del borde no oscurezcan el color.
+        const borde = [];
         for (let y = 0; y < 8; y++) for (let x = 0; x < 8; x++) {
             if (x > 0 && x < 7 && y > 0 && y < 7) continue;
-            const i = (y * 8 + x) * 4; r += d[i]; g += d[i + 1]; b += d[i + 2];
+            const i = (y * 8 + x) * 4;
+            borde.push([d[i], d[i + 1], d[i + 2]]);
         }
-        const n = 28;
-        destino.style.background = `rgb(${Math.round(r / n)}, ${Math.round(g / n)}, ${Math.round(b / n)})`;
+        borde.sort((p, q) => (p[0] * 299 + p[1] * 587 + p[2] * 114) - (q[0] * 299 + q[1] * 587 + q[2] * 114));
+        const [r, g, b] = borde[Math.floor(borde.length / 2)];
+        destino.style.background = `rgb(${r}, ${g}, ${b})`;
     } catch (e) { /* imagen de otro origen: se mantiene el fondo */ }
 }
 

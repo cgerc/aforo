@@ -78,7 +78,7 @@ function renderizarSesion() {
 
         const nombre = usuario?.nombre || 'Organizador';
 
-        contenedor.innerHTML = `<a href="dashboard.html" class="text-amber-400 hover:text-amber-300 transition">Hola, ${esc(nombre)}</a>`;
+        contenedor.innerHTML = `<a href="dashboard.html" class="text-amber-700 hover:text-amber-800 font-bold transition">Hola, ${esc(nombre)}</a>`;
 
         return;
 
@@ -86,7 +86,9 @@ function renderizarSesion() {
 
 
 
-    contenedor.innerHTML = '<a href="login.html" class="text-slate-800 hover:text-black font-bold transition">Portal de organizadores</a>';
+    if (!contenedor.querySelector('a[href="login.html"]')) {
+        contenedor.innerHTML = '<a href="login.html" class="text-slate-800 hover:text-black font-bold transition">Portal de organizadores</a>';
+    }
 
 }
 
@@ -606,6 +608,7 @@ function renderizarGrillasPorCategoria(lista = eventosData) {
    
 
         grid.innerHTML = '';
+        grid.classList.remove('min-h-[520px]');
 
         const filtrados = lista.filter(e => e.categoria === cat);
 
@@ -800,11 +803,15 @@ async function cargarDatosInicio() {
 
     prepararMapaDiferido();
 
-
+    // [RENDIMIENTO] Eventos y publicidad se piden en paralelo (antes, uno tras otro).
+    const pedidoEventos = fetch('/api/eventos', { cache: 'no-store', headers: { Accept: 'application/json' } });
+    const pedidoPublicidad = fetch('/api/publicidad', { cache: 'no-store', headers: { Accept: 'application/json' } });
+    pedidoEventos.catch(() => {});
+    pedidoPublicidad.catch(() => {});
 
     try {
 
-        const res = await fetch('/api/eventos', { cache: 'no-store', headers: { Accept: 'application/json' } });
+        const res = await pedidoEventos;
 
         const textoRespuesta = await res.text();
 
@@ -842,7 +849,7 @@ async function cargarDatosInicio() {
 
     try {
 
-        const resPub = await fetch('/api/publicidad', { cache: 'no-store', headers: { Accept: 'application/json' } });
+        const resPub = await pedidoPublicidad;
 
         const textoPub = await resPub.text();
 

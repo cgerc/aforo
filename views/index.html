@@ -16,8 +16,9 @@
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link rel="preconnect" href="https://server.arcgisonline.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap" rel="stylesheet">
-    <link rel="stylesheet" href="/css/app.css?v=b6997d1473">
+    <link rel="preload" as="style" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap" onload="this.onload=null;this.rel='stylesheet'">
+    <noscript><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap"></noscript>
+    <link rel="stylesheet" href="/css/app.css?v=ab4db7f09e">
 </head>
 <body class="bg-[#F8FAF8] text-[#1E293B] font-brand">
 
@@ -44,7 +45,7 @@
             <a href="arriendoespacios.html" class="inline-flex items-center justify-center bg-[#14805E] text-white font-black uppercase tracking-wider text-center rounded-2xl px-4 sm:px-5 py-2.5 text-[11px] sm:text-xs whitespace-nowrap shadow-[0_3px_8px_rgba(34,176,125,0.30)] hover:shadow-md hover:bg-[#0F6E50] transition duration-200 cursor-pointer">
                 Arriendo de espacios
             </a>
-            <div id="contenedor-boton-sesion" class="flex items-center"></div>
+            <div id="contenedor-boton-sesion" class="flex items-center"><a href="login.html" class="text-slate-800 hover:text-black font-bold transition">Portal de organizadores</a></div>
         </div>
     </header>
 
@@ -78,7 +79,7 @@
                 <h2 class="text-2xl md:text-3xl font-black text-slate-900">Salud mental</h2>
                 <span class="rounded-full bg-[#A0E1C9] text-[#065F46] text-xs font-bold px-3 py-1 ml-3">MÁX 10 CUPOS</span>
             </div>
-            <div id="grid-Salud mental" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6 md:gap-8"></div>
+            <div id="grid-Salud mental" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6 md:gap-8 min-h-[520px]"></div>
         </section>
 
         <!-- ENTRETENIMIENTO -->
@@ -87,7 +88,7 @@
                 <h2 class="text-2xl md:text-3xl font-black text-slate-900">Entretenimiento</h2>
                 <span class="rounded-full bg-[#A0E1C9] text-[#065F46] text-xs font-bold px-3 py-1 ml-3">MÁX 10 CUPOS</span>
             </div>
-            <div id="grid-Entretenimiento" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6 md:gap-8"></div>
+            <div id="grid-Entretenimiento" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6 md:gap-8 min-h-[520px]"></div>
         </section>
 
         <!-- EDUCACIÓN -->
@@ -96,7 +97,7 @@
                 <h2 class="text-2xl md:text-3xl font-black text-slate-900">Educación</h2>
                 <span class="rounded-full bg-[#A0E1C9] text-[#065F46] text-xs font-bold px-3 py-1 ml-3">MÁX 10 CUPOS</span>
             </div>
-            <div id="grid-Educación" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6 md:gap-8"></div>
+            <div id="grid-Educación" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6 md:gap-8 min-h-[520px]"></div>
         </section>
 
         <!-- CULTURA -->
@@ -105,7 +106,7 @@
                 <h2 class="text-2xl md:text-3xl font-black text-slate-900">Cultura</h2>
                 <span class="rounded-full bg-[#A0E1C9] text-[#065F46] text-xs font-bold px-3 py-1 ml-3">MÁX 10 CUPOS</span>
             </div>
-            <div id="grid-Cultura" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6 md:gap-8"></div>
+            <div id="grid-Cultura" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6 md:gap-8 min-h-[520px]"></div>
         </section>
 
     </main>
@@ -194,6 +195,6 @@
 
     <!-- SCRIPTS -->
     <script src="/vendor/leaflet/leaflet.js" defer></script>
-    <script src="app.js?v=c313822203" defer></script>
+    <script src="app.js?v=2cc3b2388f" defer></script>
 </body>
 </html>

@@ -27,3 +27,24 @@ test('imagenOptimizada: devuelve WebP al ancho pedido sin agrandar', async () =>
   const out2 = await imagenOptimizada(`data:image/png;base64,${chica.toString('base64')}`, 1200);
   assert.equal((await sharp(out2).metadata()).width, 300);
 });
+
+// [RENDIMIENTO] Las fotos viven en la BD como base64: las consultas que no las
+// muestran no deben traerlas.
+import { COLUMNAS_EVENTO_SIN_IMAGENES, urlImagenResumen } from '../utils/imagenes.js';
+
+test('COLUMNAS_EVENTO_SIN_IMAGENES: trae lo que usa el servidor y nunca las fotos', () => {
+  const cols = COLUMNAS_EVENTO_SIN_IMAGENES.split(',').map((c) => c.trim());
+  for (const c of ['id', 'titulo', 'fecha', 'categorias', 'tickets_vendidos', 'tickets_max', 'validador_token', 'usuario_id', 'lat', 'lng', 'profesional_nombre']) {
+    assert.ok(cols.includes(c), `falta ${c}`);
+  }
+  assert.ok(!cols.includes('imagen'));
+  assert.ok(!cols.includes('profesional_imagen'));
+  assert.ok(!cols.includes('*'));
+});
+
+test('urlImagenResumen: arma la URL con la versión calculada en la BD', () => {
+  assert.equal(urlImagenResumen('evento', 7, { version: 'abc123def456', externa: null }), '/api/img/evento/7?v=abc123def456');
+  assert.equal(urlImagenResumen('evento', 7, { version: null, externa: 'https://x.cl/a.jpg' }), 'https://x.cl/a.jpg');
+  assert.equal(urlImagenResumen('evento', 7, { version: null, externa: null }), null);
+  assert.equal(urlImagenResumen('evento', 7, undefined), null);
+});

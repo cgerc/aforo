@@ -19,7 +19,7 @@ import { requireAuth, usuarioEsDuenoDeEvento, leerTokenSesion } from './middlewa
 import { rateLimitCompartido as rateLimit } from './middleware/rateLimit.js';
 import { crearTokenOrden, calcularExpTicket, crearFirmaWebhookValida } from './utils/seguridad.js';
 import { validarImagen, validarEnlace } from './utils/validacion.js';
-import { FUENTES_IMAGEN, urlImagen, anchoValido, imagenOptimizada } from './utils/imagenes.js';
+import { FUENTES_IMAGEN, urlImagen, anchoValido, imagenOptimizada, COLUMNAS_EVENTO_SIN_IMAGENES, resumenImagenSql, urlImagenResumen } from './utils/imagenes.js';
 
 // Importar rutas de autenticación
 import authRoutes from './routes/auth.js';
@@ -235,17 +235,36 @@ function eventoPublico(evento) {
   return resto;
 }
 
+// [RENDIMIENTO] Versión (hash) o URL externa de cada foto, calculada en la BD:
+// no descarga los base64. Devuelve Map id → { col: {version, externa} } o null si falla.
+// tabla y columnas vienen siempre del código, nunca del cliente.
+async function resumenesImagenes(tabla, columnas) {
+  try {
+    const r = await pool.query(`SELECT id, ${columnas.map(resumenImagenSql).join(', ')} FROM ${tabla}`);
+    const mapa = new Map();
+    for (const fila of r.rows) {
+      const item = {};
+      for (const c of columnas) item[c] = { version: fila[`${c}_v`] || null, externa: fila[`${c}_ext`] || null };
+      mapa.set(Number(fila.id), item);
+    }
+    return mapa;
+  } catch (e) {
+    console.error('No se pudieron resumir imágenes (se usa la consulta completa):', e.message || e);
+    return null;
+  }
+}
+
 async function eventoLookup(eventoId) {
   let evento = null;
   if (supabase) {
     try {
-      const { data } = await supabase.from('eventos').select('*').eq('id', Number(eventoId)).maybeSingle();
+      const { data } = await supabase.from('eventos').select(COLUMNAS_EVENTO_SIN_IMAGENES).eq('id', Number(eventoId)).maybeSingle();
       evento = data;
     } catch (e) { evento = null; }
   }
   if (!evento) {
     try {
-      const r = await pool.query('SELECT * FROM eventos WHERE id = $1 LIMIT 1', [Number(eventoId)]);
+      const r = await pool.query(`SELECT ${COLUMNAS_EVENTO_SIN_IMAGENES} FROM eventos WHERE id = $1 LIMIT 1`, [Number(eventoId)]);
       if (r.rowCount > 0) evento = r.rows[0];
     } catch (e) { evento = null; }
   }
@@ -662,12 +681,23 @@ app.get('/api/eventos',
       return res.status(503).json({ error: 'Supabase no está configurado. Revisa SUPABASE_URL y SUPABASE_SERVICE_ROLE_KEY en tu .env' });
     }
 
-    const columnasPublicas = 'id, titulo, descripcion, fecha, categoria, comuna, direccion, lat, lng, imagen, categorias, tickets_vendidos, tickets_max, profesional_nombre, profesional_imagen, created_at';
+    const columnasPublicas = 'id, titulo, descripcion, fecha, categoria, comuna, direccion, lat, lng, categorias, tickets_vendidos, tickets_max, profesional_nombre, created_at';
 
-    const { data, error } = await supabase
-      .from('eventos')
-      .select(columnasPublicas)
-      .order('created_at', { ascending: false });
+    // [RENDIMIENTO] Las fotos (base64) no se descargan: solo su versión, en paralelo.
+    const [consulta, resumenes] = await Promise.all([
+      supabase.from('eventos').select(columnasPublicas).order('created_at', { ascending: false }),
+      resumenesImagenes('eventos', ['imagen', 'profesional_imagen'])
+    ]);
+    let { data, error } = consulta;
+    if (!error && !resumenes) {
+      ({ data, error } = await supabase
+        .from('eventos')
+        .select(columnasPublicas + ', imagen, profesional_imagen')
+        .order('created_at', { ascending: false }));
+    }
+    const fotoEvento = (evento, col, tipo) => resumenes
+      ? urlImagenResumen(tipo, evento.id, resumenes.get(Number(evento.id))?.[col])
+      : urlImagen(tipo, evento.id, evento[col]);
 
     if (error) {
       console.error('Error al consultar eventos en Supabase:', error.message || error);
@@ -678,7 +708,7 @@ app.get('/api/eventos',
       id: evento.id,
       categorias: Array.isArray(evento.categorias) ? evento.categorias : [],
       fecha: evento.fecha || null,
-      imagen: urlImagen('evento', evento.id, evento.imagen),
+      imagen: fotoEvento(evento, 'imagen', 'evento'),
       titulo: evento.titulo || 'Sin título',
       descripcion: evento.descripcion || '',
       categoria: evento.categoria || 'General',
@@ -689,7 +719,7 @@ app.get('/api/eventos',
       tickets_vendidos: evento.tickets_vendidos ?? 0,
       tickets_max: evento.tickets_max ?? 0,
       profesional_nombre: evento.profesional_nombre || '',
-      profesional_imagen: urlImagen('profesional', evento.id, evento.profesional_imagen)
+      profesional_imagen: fotoEvento(evento, 'profesional_imagen', 'profesional')
     }));
 
     // [RENDIMIENTO] Respuesta pública e igual para todos: el CDN la reutiliza 15 s.
@@ -1013,7 +1043,7 @@ app.get('/api/publicidad',
 
     let query = supabase
       .from('publicidad')
-      .select('*')
+      .select('id, titulo, enlace, created_at')
       .eq('activo', true)
       .order('created_at', { ascending: false });
 
@@ -1021,7 +1051,14 @@ app.get('/api/publicidad',
       query = query.eq('usuario_id', Number(usuarioId));
     }
 
-    const { data, error } = await query;
+    // [RENDIMIENTO] Sin descargar el base64 del banner: solo su versión.
+    const [consulta, resumenes] = await Promise.all([query, resumenesImagenes('publicidad', ['imagen'])]);
+    let { data, error } = consulta;
+    if (!error && !resumenes) {
+      let completa = supabase.from('publicidad').select('*').eq('activo', true).order('created_at', { ascending: false });
+      if (usuarioId) completa = completa.eq('usuario_id', Number(usuarioId));
+      ({ data, error } = await completa);
+    }
 
     if (error) {
       console.error('Error leyendo publicidad desde Supabase:', error.message || error);
@@ -1031,7 +1068,7 @@ app.get('/api/publicidad',
     const lista = (data || []).map((pub) => ({
       id: pub.id,
       titulo: pub.titulo || '',
-      imagen: urlImagen('publicidad', pub.id, pub.imagen) || '',
+      imagen: (resumenes ? urlImagenResumen('publicidad', pub.id, resumenes.get(Number(pub.id))?.imagen) : urlImagen('publicidad', pub.id, pub.imagen)) || '',
       enlace: pub.enlace || null,
       created_at: pub.created_at || null
     }));

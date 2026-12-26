@@ -783,6 +783,12 @@
             document.getElementById('vista-previa-profesional').classList.remove('hidden');
         });
 
+        function sesionVencida() {
+            alert('Tu sesión expiró (dura 4 horas). Vuelve a iniciar sesión y publica el taller de nuevo.');
+            localStorage.removeItem('usuario_autenticado');
+            window.location.href = 'login.html';
+        }
+
         document.getElementById('form-evento').addEventListener('submit', async (e) => {
             e.preventDefault();
 
@@ -792,6 +798,16 @@
 
             btn.disabled = true;
             btn.innerText = "⏳ Procesando datos...";
+
+            // La sesión dura 4 horas: si venció con el panel abierto, avisar antes de procesar.
+            try {
+                const sesion = await fetch('/api/auth/me', { credentials: 'same-origin', cache: 'no-store' });
+                if (sesion.status === 401 || sesion.status === 403) {
+                    btn.disabled = false;
+                    btn.innerText = esEdicion ? "💾 GUARDAR CAMBIOS" : "🚀 PUBLICAR EVENTO";
+                    return sesionVencida();
+                }
+            } catch (_) {}
 
             try {
                 let imagenBase64 = null;
@@ -871,6 +887,8 @@
                     alert(esEdicion ? "¡Evento actualizado exitosamente!" : "¡Evento publicado exitosamente!");
                     resetearFormulario();
                     cargarMisEventos();
+                } else if (res.status === 401 || res.status === 403) {
+                    sesionVencida();
                 } else if (res.status === 413) {
                     alert('Las imágenes son demasiado pesadas. Prueba con una foto más liviana.');
                 } else {

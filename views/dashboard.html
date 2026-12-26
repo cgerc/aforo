@@ -783,6 +783,12 @@
             document.getElementById('vista-previa-profesional').classList.remove('hidden');
         });
 
+        function sesionVencida() {
+            alert('Tu sesión expiró (dura 4 horas). Vuelve a iniciar sesión y publica el taller de nuevo.');
+            localStorage.removeItem('usuario_autenticado');
+            window.location.href = 'login.html';
+        }
+
         document.getElementById('form-evento').addEventListener('submit', async (e) => {
             e.preventDefault();
 
@@ -793,19 +799,30 @@
             btn.disabled = true;
             btn.innerText = "⏳ Procesando datos...";
 
+            // La sesión dura 4 horas: si venció con el panel abierto, avisar antes de procesar.
+            try {
+                const sesion = await fetch('/api/auth/me', { credentials: 'same-origin', cache: 'no-store' });
+                if (sesion.status === 401 || sesion.status === 403) {
+                    btn.disabled = false;
+                    btn.innerText = esEdicion ? "💾 GUARDAR CAMBIOS" : "🚀 PUBLICAR EVENTO";
+                    return sesionVencida();
+                }
+            } catch (_) {}
+
             try {
                 let imagenBase64 = null;
                 const archivoInput = document.getElementById('evento-archivo');
 
                 if (archivoInput.files && archivoInput.files[0]) {
-                    imagenBase64 = await convertirArchivoABase64(archivoInput.files[0]);
+                    // Se comprime antes de enviar: Vercel rechaza cuerpos de más de 4,5 MB (error 413).
+                    imagenBase64 = await comprimirImagenBase64(await convertirArchivoABase64(archivoInput.files[0]), 1600, 0.85);
                 }
 
                 let profesionalImagenBase64 = null;
                 const archivoProfesional = document.getElementById('evento-profesional-archivo');
 
                 if (archivoProfesional.files && archivoProfesional.files[0]) {
-                    profesionalImagenBase64 = await convertirArchivoABase64(archivoProfesional.files[0]);
+                    profesionalImagenBase64 = await comprimirImagenBase64(await convertirArchivoABase64(archivoProfesional.files[0]), 600, 0.85);
                 }
 
                 const direccionTexto = document.getElementById('evento-direccion').value;
@@ -870,12 +887,18 @@
                     alert(esEdicion ? "¡Evento actualizado exitosamente!" : "¡Evento publicado exitosamente!");
                     resetearFormulario();
                     cargarMisEventos();
+                } else if (res.status === 401 || res.status === 403) {
+                    sesionVencida();
+                } else if (res.status === 413) {
+                    alert('Las imágenes son demasiado pesadas. Prueba con una foto más liviana.');
                 } else {
                     alert(`Error (${res.status}): ${data.error || 'Ocurrió un error en la solicitud.'}`);
                 }
             } catch (error) {
                 console.error(error);
-                alert("Error de conexión con el servidor.");
+                alert(error && error.message === 'No se pudo leer la imagen.'
+                    ? 'No se pudo leer la imagen. Usa una foto JPG, PNG o WEBP.'
+                    : "Error de conexión con el servidor.");
             } finally {
                 btn.disabled = false;
                 if (!esEdicion) btn.innerText = "🚀 PUBLICAR EVENTO";

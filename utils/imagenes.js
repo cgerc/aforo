@@ -29,6 +29,26 @@ export function urlImagen(tipo, id, valor) {
   return `/api/img/${tipo}/${Number(id)}?v=${versionImagen(valor)}`;
 }
 
+// [RENDIMIENTO] Columnas de un evento SIN las fotos (base64 de cientos de KB).
+// Pedir '*' traía las fotos en cada compra, webhook, entrada y escaneo QR.
+export const COLUMNAS_EVENTO_SIN_IMAGENES =
+  'id, titulo, descripcion, fecha, categoria, categorias, comuna, direccion, lat, lng, ' +
+  'tickets_vendidos, tickets_max, profesional_nombre, validador_token, usuario_id, created_at';
+
+// SQL que resume una columna de foto sin transferirla: la versión (hash en la BD)
+// si es data URI, o la URL si es externa.
+export function resumenImagenSql(col) {
+  return `CASE WHEN ${col} ~* '^data:' THEN substr(md5(${col}), 1, 12) END AS ${col}_v, ` +
+    `CASE WHEN ${col} IS NOT NULL AND ${col} !~* '^data:' THEN ${col} END AS ${col}_ext`;
+}
+
+// URL pública a partir de ese resumen.
+export function urlImagenResumen(tipo, id, resumen) {
+  if (!resumen) return null;
+  if (resumen.version) return `/api/img/${tipo}/${Number(id)}?v=${resumen.version}`;
+  return resumen.externa || null;
+}
+
 export function anchoValido(w) {
   const n = Number(w);
   return ANCHOS_IMAGEN.includes(n) ? n : ANCHO_POR_DEFECTO;

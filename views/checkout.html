@@ -189,7 +189,7 @@
                 if (eventoData.categoria) piezas.push(`🏷️ ${eventoData.categoria}`);
                 meta.innerHTML = piezas.map(p => `<span>${esc(p)}</span>`).join('');
             }
-            if (precio) precio.textContent = `Desde $${precioUnitario.toLocaleString('es-CL')} CLP`;
+            if (precio) precio.textContent = `$${precioUnitario.toLocaleString('es-CL')} CLP`;
 
             const profNombre = eventoData.profesional_nombre || '';
             const profImagen = eventoData.profesional_imagen || '';

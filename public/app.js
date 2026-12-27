@@ -324,7 +324,7 @@ function renderizarMarcadoresMapa(lista = eventosData) {
                         Abrir en Google Maps
                     </a>
 
-                    <p class="text-xs font-black text-[#1E293B] mb-3">Desde $${Number(precioMin).toLocaleString('es-CL')} CLP</p>
+                    <p class="text-xs font-black text-[#1E293B] mb-3">$${Number(precioMin).toLocaleString('es-CL')} CLP</p>
 
                     <button onclick="irAlCheckout(${Number(ev.id)})" class="w-full bg-[#14805E] hover:bg-[#0F6E50] text-white font-bold text-xs py-2 px-3 rounded-full cursor-pointer uppercase tracking-wider transition shadow active:scale-95">
 
@@ -502,7 +502,7 @@ container.innerHTML = '';
 
                 <div class="flex items-center gap-2 mb-4">
                     <svg class="w-4 h-4 text-slate-200 shrink-0" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" d="M15 10.5a3 3 0 11-6 0 3 3 0 016 0z"/><path stroke-linecap="round" stroke-linejoin="round" d="M19.5 10.5c0 7.142-7.5 11.25-7.5 11.25S4.5 17.642 4.5 10.5a7.5 7.5 0 1115 0z"/></svg>
-                    <span class="text-sm font-medium text-slate-100">${esc(ev.direccion)} (${esc((ev.comuna || '').toUpperCase())}) — Desde $${Number(precioMin).toLocaleString('es-CL')} CLP</span>
+                    <span class="text-sm font-medium text-slate-100">${esc(ev.direccion)} (${esc((ev.comuna || '').toUpperCase())}) — $${Number(precioMin).toLocaleString('es-CL')} CLP</span>
                 </div>
 
                 <p class="text-sm text-slate-200 line-clamp-2 mb-6">${esc(ev.descripcion || '')}</p>

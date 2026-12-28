@@ -247,7 +247,15 @@
       barBtns.push(b);
     });
 
-    barBtns.forEach(b => b.querySelector('i').addEventListener('animationend', () => go(cur + 1)));
+    // Avance automático: si la foto siguiente aún no termina de cargar, se espera (máx. 4 s) para no mostrar un fondo vacío.
+    const avanzar = () => {
+      const sig = slides[(cur + 1) % slides.length], img = sig && sig.querySelector('.slide-bg img');
+      if (!img || (img.complete && img.naturalWidth)) return go(cur + 1);
+      let hecho = false; const ir = () => { if (!hecho) { hecho = true; go(cur + 1); } };
+      img.addEventListener('load', ir, { once: true }); img.addEventListener('error', ir, { once: true });
+      setTimeout(ir, 4000);
+    };
+    barBtns.forEach(b => b.querySelector('i').addEventListener('animationend', avanzar));
     $('#heroPrev').addEventListener('click', () => go(cur - 1, true));
     $('#heroNext').addEventListener('click', () => go(cur + 1, true));
     if (items.length < 2) { $('.hero-arrows').hidden = true; bars.hidden = true; }

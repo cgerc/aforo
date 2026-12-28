@@ -19,7 +19,7 @@ import { requireAuth, usuarioEsDuenoDeEvento, leerTokenSesion } from './middlewa
 import { rateLimitCompartido as rateLimit } from './middleware/rateLimit.js';
 import { crearTokenOrden, calcularExpTicket, crearFirmaWebhookValida } from './utils/seguridad.js';
 import { validarImagen, validarEnlace } from './utils/validacion.js';
-import { FUENTES_IMAGEN, urlImagen, anchoValido, imagenOptimizada, COLUMNAS_EVENTO_SIN_IMAGENES, resumenImagenSql, urlImagenResumen } from './utils/imagenes.js';
+import { FUENTES_IMAGEN, urlImagen, anchoValido, imagenOptimizada, COLUMNAS_EVENTO_SIN_IMAGENES, resumenImagenSql, urlImagenResumen, htmlBannerInicial } from './utils/imagenes.js';
 
 // Importar rutas de autenticación
 import authRoutes from './routes/auth.js';
@@ -442,6 +442,30 @@ function inyectarNonceHtml(html, nonce) {
   });
 }
 
+// [RENDIMIENTO] Banner principal de la portada (el más reciente activo), en memoria 60 s.
+let bannerCache = { hasta: 0, html: { preload: '', slide: '' } };
+async function bannerPortada() {
+  if (Date.now() < bannerCache.hasta) return bannerCache.html;
+  const consulta = pool.query(
+    `SELECT id, titulo, ${resumenImagenSql('imagen')} FROM publicidad WHERE activo = true ORDER BY created_at DESC LIMIT 1`
+  ).then((r) => {
+    const f = r.rows[0];
+    const html = f ? htmlBannerInicial({ id: f.id, titulo: f.titulo, version: f.imagen_v, externa: f.imagen_ext }) : { preload: '', slide: '' };
+    bannerCache = { hasta: Date.now() + 60_000, html };
+    return html;
+  }).catch((e) => {
+    console.error('Banner de portada no disponible:', e.message || e);
+    return null;
+  });
+  const limite = new Promise((resolve) => setTimeout(() => resolve(null), 600));
+  try {
+    return (await Promise.race([consulta, limite])) || bannerCache.html;
+  } catch (e) {
+    console.error('Banner de portada no disponible:', e.message || e);
+    return bannerCache.html;
+  }
+}
+
 app.use((req, res, next) => {
   if (req.method !== 'GET' && req.method !== 'HEAD') return next();
   let rel = req.path || '/';
@@ -450,8 +474,12 @@ app.use((req, res, next) => {
   const base = path.join(__dirname, 'views');
   const file = path.normalize(path.join(base, rel));
   if (!file.startsWith(base)) return next();
-  fs.readFile(file, 'utf8', (err, html) => {
+  fs.readFile(file, 'utf8', async (err, html) => {
     if (err) return next();
+    if (rel === '/index.html') {
+      const banner = await bannerPortada().catch(() => ({ preload: '', slide: '' }));
+      html = html.replace('<!--BANNER_PRELOAD-->', banner.preload).replace('<!--BANNER_SLIDE-->', banner.slide);
+    }
     res.setHeader('Cache-Control', 'no-cache, must-revalidate');
     res.type('html').send(inyectarNonceHtml(html, res.locals.cspNonce));
   });

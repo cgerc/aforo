@@ -81,3 +81,30 @@ export async function imagenOptimizada(valor, ancho) {
   cache.set(clave, buffer);
   return buffer;
 }
+
+// [RENDIMIENTO] Banner principal escrito directo en el HTML de la portada: se ve
+// apenas llega la página, sin esperar a /api/publicidad ni al JavaScript.
+// pub = { id, titulo, version, externa } (versión calculada en la BD).
+const escHtml = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+export function htmlBannerInicial(pub) {
+  const vacio = { preload: '', slide: '' };
+  if (!pub || !Number.isInteger(Number(pub.id))) return vacio;
+  const alt = escHtml(pub.titulo || 'Publicidad');
+  let src, srcset = '', sizes = '';
+  if (pub.version) {
+    const base = `/api/img/publicidad/${Number(pub.id)}?v=${encodeURIComponent(pub.version)}`;
+    srcset = ANCHOS_IMAGEN.map((w) => `${escHtml(`${base}&w=${w}`)} ${w}w`).join(', ');
+    src = escHtml(`${base}&w=1200`);
+    sizes = '100vw';
+  } else if (/^https:\/\//i.test(pub.externa || '')) {
+    src = escHtml(pub.externa);
+  } else {
+    return vacio;
+  }
+  const preload = srcset
+    ? `<link rel="preload" as="image" imagesrcset="${srcset}" imagesizes="${sizes}" fetchpriority="high">`
+    : `<link rel="preload" as="image" href="${src}" fetchpriority="high">`;
+  const img = `<img src="${src}"${srcset ? ` srcset="${srcset}" sizes="${sizes}"` : ''} alt="${alt}" fetchpriority="high" loading="eager" decoding="async">`;
+  const slide = `<div class="slide pub is-on ssr" data-pub-id="${Number(pub.id)}" role="group" aria-roledescription="diapositiva" aria-label="${alt}"><div class="slide-bg">${img}</div></div>`;
+  return { preload, slide };
+}

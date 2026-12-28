@@ -432,3 +432,14 @@ h1,h2,h3{font-family:var(--display);line-height:1.02;letter-spacing:-.03em;margi
 /* Controles del carrusel legibles sobre banners claros */
 .hero.on-pub .hero-ui{background:rgba(14,47,38,.72);backdrop-filter:blur(6px);border-radius:999px;padding:6px 8px 6px 18px}
 @media (max-width:560px){.date,.date input{width:100%}}
+
+/* Banner escrito por el servidor: visible desde el primer instante, sin esperar al JS */
+.hero-track:has(.slide) .hero-empty{display:none}
+.slide.ssr,.slide.ssr .slide-bg{transition:none}
+.slide.ssr .slide-bg{opacity:1;background:#E6F2EA}
+/* Talleres ya realizados */
+.tleft.fin{background:#E2E8F0;color:#334155}
+.ticket.pasado .ticket-img img{filter:saturate(.55)}
+.slide-tag .fin{background:rgba(255,255,255,.16);color:#fff;border-radius:999px;padding:2px 10px;letter-spacing:.08em}
+.grupo-titulo{grid-column:1/-1;margin:26px 0 0;font-family:var(--display);font-weight:800;font-size:1.4rem;color:var(--verde-osc);display:flex;align-items:center;gap:12px}
+.grupo-titulo::after{content:"";flex:1;height:1.5px;background:var(--linea)}

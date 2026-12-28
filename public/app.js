@@ -1,8 +1,9 @@
 /* Vive Ticket — portada.
    Diseño tomado de la demo (missger.github.io/viveticket-demo), conectado a los
    datos reales: /api/eventos, /api/publicidad, checkout real (Mercado Pago) y
-   formulario "Recibe mayor información" (/api/inscribir). Solo se muestran los
-   talleres próximos. */
+   formulario "Recibe mayor información" (/api/inscribir). Primero los talleres
+   próximos y después los ya realizados. El banner principal lo escribe el
+   servidor en el HTML (se ve antes de que cargue este archivo). */
 (() => {
   'use strict';
   const $ = (s, c = document) => c.querySelector(s);
@@ -86,7 +87,7 @@
   }
 
   // ---------- datos ----------
-  let T = [];          // talleres próximos, ya normalizados
+  let T = [];          // talleres: próximos primero, luego los realizados
   let cargaFallo = false;
   let publicidad = [];
   const porId = new Map();
@@ -102,6 +103,7 @@
       descripcion: ev.descripcion || '', precio: precios.length ? Math.min(...precios) : 0,
       cupos, vendidos, quedan: cupos > 0 ? Math.max(0, cupos - vendidos) : null,
       sinCupo: cupos > 0 && vendidos >= cupos,
+      pasado: !!d && d < new Date(),
       img: ev.imagen || '', profesional: ev.profesional_nombre || '', profesionalImg: ev.profesional_imagen || '',
       lat: Number(ev.lat), lng: Number(ev.lng)
     };
@@ -140,14 +142,15 @@
   // ---------- acciones reales ----------
   function irAlCheckout(id) {
     const t = porId.get(Number(id));
-    if (!t || t.sinCupo) return;
+    if (!t || t.sinCupo || t.pasado) return;
     // checkout.html lee el taller desde aquí, igual que antes.
     localStorage.setItem('evento_seleccionado', JSON.stringify(t.raw));
     location.href = 'checkout.html';
   }
   const textoInfo = t => t && t.sinCupo ? 'Sin cupo — Separa tu cupo para el próximo taller' : 'Próximamente — Recibe mayor información';
-  const botonComprar = (t, extra = '') => t.sinCupo
-    ? `<button class="btn ${extra}" type="button" disabled>Sin cupos disponibles</button>`
+  const textoNoCompra = t => t.pasado ? 'Taller finalizado' : t.sinCupo ? 'Sin cupos disponibles' : '';
+  const botonComprar = (t, extra = '') => textoNoCompra(t)
+    ? `<button class="btn ${extra}" type="button" disabled>${textoNoCompra(t)}</button>`
     : `<button class="btn ${extra}" type="button" data-buy="${t.id}">Comprar entradas</button>`;
 
   // ---------- carrusel ----------
@@ -157,16 +160,19 @@
 
   function armarCarrusel() {
     const items = [...publicidad.map(p => ({ pub: p })), ...T.map(t => ({ t }))];
+    const ssr = track.querySelector('.slide.ssr');
+    if (ssr && !publicidad.some(p => String(p.id) === ssr.dataset.pubId)) ssr.remove();
     if (!items.length) {
       $('#heroEmptyTxt').textContent = 'Muy pronto publicaremos nuevos talleres. Déjanos tus datos en Postula tu taller o escríbenos a contacto@viveticket.cl.';
       return;
     }
-    $('#heroEmpty').remove();
+    const vacio = $('#heroEmpty'); if (vacio) vacio.remove();
     $('#heroUi').hidden = false;
     $('#heroTotal').textContent = dos(items.length);
     let primerTitulo = true;
     items.forEach((it, i) => {
-      const s = document.createElement('div');
+      const delServidor = it.pub && ssr && ssr.isConnected && ssr.dataset.pubId === String(it.pub.id);
+      const s = delServidor ? ssr : document.createElement('div');
       s.setAttribute('role', 'group');
       s.setAttribute('aria-roledescription', 'diapositiva');
       const prio = i === 0 ? 'fetchpriority="high" loading="eager"' : 'loading="lazy"';
@@ -174,11 +180,20 @@
       bg.className = 'slide-bg';
       if (it.pub) {
         const p = it.pub;
-        s.className = 'slide pub';
         s.setAttribute('aria-label', `${i + 1} de ${items.length}: ${p.titulo || 'Publicidad'}`);
-        bg.innerHTML = `<img ${imgAttrs(p.imagen, '100vw', 1200)} alt="${esc(p.titulo || 'Publicidad')}" ${prio} decoding="async">`;
-        s.appendChild(bg);
-        const img = bg.querySelector('img');
+        let img;
+        if (delServidor) {
+          img = s.querySelector('img');
+          const bgSsr = s.querySelector('.slide-bg');
+          if (img) { if (img.complete && img.naturalWidth) colorDeBorde(img, bgSsr); else img.addEventListener('load', () => colorDeBorde(img, bgSsr), { once: true }); }
+          img = null;
+          setTimeout(() => s.classList.remove('ssr'), 1500);
+        } else {
+          s.className = 'slide pub';
+          bg.innerHTML = `<img ${imgAttrs(p.imagen, '100vw', 1200)} alt="${esc(p.titulo || 'Publicidad')}" ${prio} decoding="async">`;
+          s.appendChild(bg);
+          img = bg.querySelector('img');
+        }
         if (img) { if (img.complete && img.naturalWidth) colorDeBorde(img, bg); else img.addEventListener('load', () => colorDeBorde(img, bg), { once: true }); }
         s.addEventListener('click', () => {
           if (p.enlace && /^https?:\/\//i.test(p.enlace)) location.href = p.enlace;
@@ -195,7 +210,7 @@
           : `<span class="ini" aria-hidden="true">${esc(iniciales(t.profesional))}</span>`;
         s.innerHTML = `
           <div class="slide-copy">
-            <p class="slide-tag"><i></i>${esc(t.categoria)} · ${esc(t.comuna)}</p>
+            <p class="slide-tag"><i></i>${esc(t.categoria)} · ${esc(t.comuna)}${t.pasado ? ' <span class="fin">Realizado</span>' : ''}</p>
             <${h} class="${h === 'h2' ? 'h1-like' : ''}">${esc(t.titulo)}</${h}>
             ${t.profesional ? `<p class="slide-prof">${avatar}<span>Imparte <b>${esc(t.profesional)}</b></span></p>` : ''}
             <p class="slide-date"><span>${corto(t.d)}</span><span>${hora(t.d)}</span><span class="price">${clp(t.precio)}</span></p>
@@ -204,7 +219,7 @@
               <button class="btn btn-line" type="button" data-info="${t.id}">${textoInfo(t)}</button>
             </div>
           </div>
-          ${t.quedan !== null ? `<div class="stub"><small>Quedan</small><b>${t.quedan} de ${t.cupos} cupos</b><div class="bar"><i style="width:${Math.round((t.vendidos / t.cupos) * 100)}%"></i></div></div>` : ''}`;
+          ${t.quedan !== null && !t.pasado ? `<div class="stub"><small>Quedan</small><b>${t.quedan} de ${t.cupos} cupos</b><div class="bar"><i style="width:${Math.round((t.vendidos / t.cupos) * 100)}%"></i></div></div>` : ''}`;
         bg.innerHTML = `<img ${imgAttrs(t.img, '100vw', 1200)} alt="" ${prio} decoding="async">`;
         s.prepend(bg);
         const img = bg.querySelector('img');
@@ -212,7 +227,7 @@
           bg.innerHTML = `<img src="${esc(img.currentSrc || img.src)}" alt="" class="blur"><img src="${esc(img.currentSrc || img.src)}" alt="" class="fit">`;
         });
       }
-      track.appendChild(s);
+      if (!delServidor) track.appendChild(s);
       slides.push(s);
 
       const b = document.createElement('button');
@@ -278,6 +293,7 @@
   const selM = $('#mComuna'), fF = $('#fFecha'), mF = $('#mFecha'), meses = $('#mMeses');
   const state = { cat: '', comuna: '', q: '', fecha: '', mes: '' };
   let cards = [];
+  let titulosGrupo = null;
   let mapSync = () => {};
 
   function syncChips() { chips.querySelectorAll('.chip').forEach(b => b.setAttribute('aria-pressed', b.dataset.cat === state.cat ? 'true' : 'false')); }
@@ -316,10 +332,17 @@
       meses.appendChild(b);
     });
 
+    const hayAmbos = T.some(t => t.pasado) && T.some(t => !t.pasado);
+    const grupoProx = document.createElement('h3'), grupoAnt = document.createElement('h3');
+    grupoProx.className = grupoAnt.className = 'grupo-titulo';
+    grupoProx.textContent = 'Próximos talleres'; grupoAnt.textContent = 'Talleres anteriores';
+    titulosGrupo = hayAmbos ? { prox: grupoProx, ant: grupoAnt } : null;
+    if (hayAmbos) grid.appendChild(grupoProx);
     cards = T.map(t => {
+      if (hayAmbos && t.pasado && !grupoAnt.isConnected) grid.appendChild(grupoAnt);
       const el = document.createElement('article');
-      el.className = 'ticket reveal';
-      const left = t.quedan === null ? '' : t.sinCupo
+      el.className = 'ticket reveal' + (t.pasado ? ' pasado' : '');
+      const left = t.pasado ? '<span class="tleft fin">Realizado</span>' : t.quedan === null ? '' : t.sinCupo
         ? '<span class="tleft sin">Sin cupos</span>'
         : `<span class="tleft ${t.quedan <= 3 ? 'hot' : ''}">${t.quedan <= 3 ? '¡Últimos ' + t.quedan + '!' : t.quedan + ' cupos'}</span>`;
       el.innerHTML = `
@@ -360,9 +383,14 @@
     const ok = c => (!state.cat || c.t.categoria === state.cat) && (!state.comuna || c.t.comuna === state.comuna)
       && (!state.fecha || diaISO(c.t.d) === state.fecha) && (!state.mes || diaISO(c.t.d).slice(0, 7) === state.mes)
       && (!q || q.split(/\s+/).every(w => c.hay.includes(w)));
-    const n = cards.filter(ok).length;
+    const visibles = cards.filter(ok), n = visibles.length;
+    const prox = T.filter(t => !t.pasado).length;
     $('#resultCount').textContent = cargaFallo ? 'No pudimos cargar los talleres. Recarga la página en unos segundos.' : !T.length ? '' : n === T.length
-      ? `${n} ${n === 1 ? 'taller próximo' : 'talleres próximos'}` : `${n} de ${T.length} talleres`;
+      ? `${n} ${n === 1 ? 'taller' : 'talleres'} · ${prox} ${prox === 1 ? 'próximo' : 'próximos'}` : `${n} de ${T.length} talleres`;
+    if (titulosGrupo) {
+      titulosGrupo.prox.hidden = !visibles.some(c => !c.t.pasado);
+      titulosGrupo.ant.hidden = !visibles.some(c => c.t.pasado);
+    }
     $('#empty').hidden = n > 0;
     $('#emptyTxt').textContent = T.length ? 'No hay talleres con esos filtros.' : 'Muy pronto publicaremos nuevos talleres.';
     $('#clearFilters').hidden = !T.length;
@@ -390,7 +418,7 @@
 
     T.forEach(t => {
       const li = document.createElement('li');
-      li.innerHTML = `<button type="button"><span class="pin-n">${num.get(t.id)}</span><span><b>${esc(t.titulo)}</b><small>${corto(t.d)} · ${esc(t.comuna)}</small></span><span class="mp">${clp(t.precio)}</span></button>`;
+      li.innerHTML = `<button type="button"><span class="pin-n">${num.get(t.id)}</span><span><b>${esc(t.titulo)}</b><small>${corto(t.d)}${t.d.getFullYear() !== new Date().getFullYear() ? ' ' + t.d.getFullYear() : ''} · ${esc(t.comuna)}${t.pasado ? ' · Realizado' : ''}</small></span><span class="mp">${clp(t.precio)}</span></button>`;
       li.querySelector('button').addEventListener('click', () => enfocar(t.id, true));
       list.appendChild(li); items.set(t.id, li);
     });
@@ -474,7 +502,7 @@
       if (!inF && rnd() > .52) g.fillRect(x * s, y * s, s, s);
     }
     finder(0, 0); finder(N - 7, 0); finder(0, N - 7);
-    const prox = T[0];
+    const prox = T.find(t => !t.pasado);
     if (prox) { $('#passTitle').textContent = prox.titulo; $('#passMeta').textContent = `${corto(prox.d)} · ${hora(prox.d)} · ${prox.comuna}`; }
   }
 
@@ -503,10 +531,10 @@
     ml.hidden = !(t.lat && t.lng);
     if (t.lat && t.lng) ml.href = `https://www.google.com/maps?q=${t.lat},${t.lng}`;
     $('#sPrice').textContent = clp(t.precio);
-    $('#sLeft').textContent = t.quedan === null ? '' : t.sinCupo ? 'Sin cupos disponibles' : `Quedan ${t.quedan} de ${t.cupos} cupos`;
+    $('#sLeft').textContent = t.pasado ? 'Este taller ya se realizó' : t.quedan === null ? '' : t.sinCupo ? 'Sin cupos disponibles' : `Quedan ${t.quedan} de ${t.cupos} cupos`;
     const buy = $('#sBuy');
-    buy.disabled = t.sinCupo;
-    buy.textContent = t.sinCupo ? 'Sin cupos disponibles' : 'Comprar entradas';
+    buy.disabled = !!textoNoCompra(t);
+    buy.textContent = textoNoCompra(t) || 'Comprar entradas';
     $('#sInfo').textContent = textoInfo(t);
     sheet.hidden = false;
     document.body.style.overflow = 'hidden';
@@ -606,9 +634,10 @@
     revelar();
     const [eventos, pubs] = await Promise.all([leerJSON('/api/eventos'), leerJSON('/api/publicidad')]);
     const ahora = new Date();
-    T = (Array.isArray(eventos) ? eventos : []).map(normalizar)
-      .filter(t => t.d && t.d >= ahora)           // solo talleres próximos
-      .sort((a, b) => a.d - b.d);
+    T = (Array.isArray(eventos) ? eventos : []).map(normalizar).filter(t => t.d);
+    const proximos = T.filter(t => t.d >= ahora).sort((a, b) => a.d - b.d);
+    const realizados = T.filter(t => t.d < ahora).sort((a, b) => b.d - a.d);
+    T = [...proximos, ...realizados];
     T.forEach(t => porId.set(t.id, t));
     publicidad = (Array.isArray(pubs) ? pubs : []).filter(p => p && p.imagen);
     cargaFallo = !Array.isArray(eventos);

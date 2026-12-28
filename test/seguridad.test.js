@@ -75,3 +75,26 @@ test('firmaWebhookValida: valida firma correcta y rechaza tampeada/replay', () =
   assert.equal(win(req(ts, id, { v1: 'abadf'.padEnd(64, '0') })), false, 'v1 tampeado');
   assert.equal(win(req(ts - 400, id)), false, 'ts antiguo (replay)');
 });
+import { idsAdminPublicidad, esAdminPublicidad, formatoTokenValidador } from '../utils/seguridad.js';
+
+test('publicidad: solo la cuenta administradora puede publicar banners', () => {
+  assert.deepEqual(idsAdminPublicidad(undefined), [3]);
+  assert.deepEqual(idsAdminPublicidad(''), [3]);
+  assert.deepEqual(idsAdminPublicidad('3, 7'), [3, 7]);
+  assert.deepEqual(idsAdminPublicidad('abc'), [3]);
+  assert.equal(esAdminPublicidad(3), true);
+  assert.equal(esAdminPublicidad('3'), true);
+  assert.equal(esAdminPublicidad(5), false);
+  assert.equal(esAdminPublicidad(undefined), false);
+  assert.equal(esAdminPublicidad(7, '3,7'), true);
+});
+
+test('validador: formato del enlace', () => {
+  assert.equal(formatoTokenValidador('3f2b6c1e-8a4d-4e2f-9b1a-0c5d7e9f1a2b'), 'uuid');
+  assert.equal(formatoTokenValidador('12'), 'id');
+  assert.equal(formatoTokenValidador('falso'), null);
+  assert.equal(formatoTokenValidador('enlace-falso'), null);
+  assert.equal(formatoTokenValidador('0'), null);
+  assert.equal(formatoTokenValidador(''), null);
+  assert.equal(formatoTokenValidador("1; DROP TABLE"), null);
+});

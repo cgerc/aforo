@@ -155,12 +155,20 @@
 
   // ---------- carrusel ----------
   const hero = $('.hero'), track = $('#heroTrack'), bars = $('#heroBars');
-  const DUR = 6;
+  const DUR = 6, DUR_PUB = 15;   // segundos por diapositiva (el banner se queda más)
+  const CADA = 2;                // el banner vuelve a aparecer cada 2 talleres
   let cur = 0, slides = [], barBtns = [];
 
   function armarCarrusel() {
-    const items = [...publicidad.map(p => ({ pub: p })), ...T.map(t => ({ t }))];
+    // Orden: banner, 2 talleres, banner, 2 talleres... (los banners se turnan si hay varios)
+    const items = publicidad.length ? [{ pub: publicidad[0] }] : [];
+    T.forEach((t, k) => {
+      items.push({ t });
+      const ultimo = k === T.length - 1;
+      if (publicidad.length && (k + 1) % CADA === 0 && !ultimo) items.push({ pub: publicidad[((k + 1) / CADA) % publicidad.length] });
+    });
     const ssr = track.querySelector('.slide.ssr');
+    let ssrUsado = false;
     if (ssr && !publicidad.some(p => String(p.id) === ssr.dataset.pubId)) ssr.remove();
     if (!items.length) {
       $('#heroEmptyTxt').textContent = 'Muy pronto publicaremos nuevos talleres. Déjanos tus datos en Postula tu taller o escríbenos a contacto@viveticket.cl.';
@@ -171,7 +179,8 @@
     $('#heroTotal').textContent = dos(items.length);
     let primerTitulo = true;
     items.forEach((it, i) => {
-      const delServidor = it.pub && ssr && ssr.isConnected && ssr.dataset.pubId === String(it.pub.id);
+      const delServidor = !ssrUsado && it.pub && ssr && ssr.isConnected && ssr.dataset.pubId === String(it.pub.id);
+      if (delServidor) ssrUsado = true;
       const s = delServidor ? ssr : document.createElement('div');
       s.setAttribute('role', 'group');
       s.setAttribute('aria-roledescription', 'diapositiva');
@@ -235,7 +244,7 @@
       b.setAttribute('role', 'tab');
       b.setAttribute('aria-label', it.pub ? (it.pub.titulo || 'Publicidad') : it.t.titulo);
       b.innerHTML = '<i></i>';
-      b.style.setProperty('--dur', DUR + 's');
+      b.style.setProperty('--dur', (it.pub ? DUR_PUB : DUR) + 's');
       b.addEventListener('click', () => go(i, true));
       bars.appendChild(b);
       barBtns.push(b);

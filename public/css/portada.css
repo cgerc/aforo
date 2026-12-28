@@ -445,7 +445,8 @@ h1,h2,h3{font-family:var(--display);line-height:1.02;letter-spacing:-.03em;margi
 .grupo-titulo::after{content:"";flex:1;height:1.5px;background:var(--linea)}
 /* Celular: con muchas diapositivas las rayitas quedan muy chicas para tocarlas; se usa el contador y las flechas */
 @media (max-width:900px){
-  .hero-bars{display:none}
+  /* invisibles pero activas: su animación marca el avance automático */
+  .hero-bars{position:absolute;width:1px;height:1px;overflow:hidden;opacity:0;pointer-events:none}
   .hero-count{display:flex}
   .hero-ui{justify-content:space-between}
 }

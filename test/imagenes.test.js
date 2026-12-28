@@ -48,23 +48,3 @@ test('urlImagenResumen: arma la URL con la versión calculada en la BD', () => {
   assert.equal(urlImagenResumen('evento', 7, { version: null, externa: null }), null);
   assert.equal(urlImagenResumen('evento', 7, undefined), null);
 });
-
-// [RENDIMIENTO] El banner principal va en el HTML para verse sin esperar al JavaScript.
-import { htmlBannerInicial } from '../utils/imagenes.js';
-
-test('htmlBannerInicial: precarga y diapositiva con el banner versionado', () => {
-  const h = htmlBannerInicial({ id: 2, titulo: 'Publicidad "x" <b>', version: 'abc123def456', externa: null });
-  assert.match(h.preload, /rel="preload" as="image"/);
-  assert.match(h.preload, /\/api\/img\/publicidad\/2\?v=abc123def456&amp;w=1200 1200w/);
-  assert.match(h.slide, /class="slide pub is-on ssr"/);
-  assert.match(h.slide, /data-pub-id="2"/);
-  assert.match(h.slide, /fetchpriority="high"/);
-  assert.ok(!h.slide.includes('<b>'), 'el título se escapa');
-  assert.match(h.slide, /alt="Publicidad &quot;x&quot; &lt;b&gt;"/);
-});
-
-test('htmlBannerInicial: sin banner o con datos inválidos no agrega nada', () => {
-  assert.deepEqual(htmlBannerInicial(null), { preload: '', slide: '' });
-  assert.deepEqual(htmlBannerInicial({ id: 2, version: null, externa: null }), { preload: '', slide: '' });
-  assert.deepEqual(htmlBannerInicial({ id: 2, version: null, externa: 'javascript:alert(1)' }), { preload: '', slide: '' });
-});

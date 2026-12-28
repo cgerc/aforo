@@ -1,1028 +1,625 @@
-let map = null;
+/* Vive Ticket — portada.
+   Diseño tomado de la demo (missger.github.io/viveticket-demo), conectado a los
+   datos reales: /api/eventos, /api/publicidad, checkout real (Mercado Pago) y
+   formulario "Recibe mayor información" (/api/inscribir). Solo se muestran los
+   talleres próximos. */
+(() => {
+  'use strict';
+  const $ = (s, c = document) => c.querySelector(s);
+  const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
 
-let markersLayer = null;
+  // ---------- utilidades ----------
+  // [SEGURIDAD] Todo texto que viene de la BD se escapa antes de ir al HTML.
+  const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const clp = n => '$' + Math.round(Number(n) || 0).toLocaleString('es-CL');
+  const norm = s => String(s || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().trim();
+  const DIAS = ['DOM', 'LUN', 'MAR', 'MIÉ', 'JUE', 'VIE', 'SÁB'];
+  const MESES = ['ENE', 'FEB', 'MAR', 'ABR', 'MAY', 'JUN', 'JUL', 'AGO', 'SEP', 'OCT', 'NOV', 'DIC'];
+  const NOMBRE_MES = ['Enero', 'Febrero', 'Marzo', 'Abril', 'Mayo', 'Junio', 'Julio', 'Agosto', 'Septiembre', 'Octubre', 'Noviembre', 'Diciembre'];
+  const dos = n => String(n).padStart(2, '0');
+  const hora = d => dos(d.getHours()) + ':' + dos(d.getMinutes());
+  const corto = d => `${DIAS[d.getDay()]} ${dos(d.getDate())} ${MESES[d.getMonth()]}`;
+  const largo = d => {
+    const s = d.toLocaleDateString('es-CL', { weekday: 'long', day: 'numeric', month: 'long' });
+    return s.charAt(0).toUpperCase() + s.slice(1) + ' · ' + hora(d) + ' h';
+  };
+  const diaISO = d => `${d.getFullYear()}-${dos(d.getMonth() + 1)}-${dos(d.getDate())}`;
+  const titulo = s => String(s || '').toLowerCase().replace(/(^|\s)(\S)/g, (m, a, b) => a + b.toUpperCase());
+  const resumen = s => {
+    s = String(s || '');
+    if (s.length < 260) return s;
+    const cut = s.slice(0, s.lastIndexOf(' ', 255));
+    return cut.replace(/[\s,.:;¡!]+$/, '') + '…';
+  };
+  const iniciales = n => String(n || '').replace(/^(mg|dr|dra|ps|sr|sra)\.?\s+/i, '').split(/\s+/).slice(0, 2).map(w => w[0] || '').join('').toUpperCase();
 
-let eventosData = [];
+  // Fecha guardada como "AAAA-MM-DDTHH:MM" (hora de Chile). Se interpreta en hora local.
+  function leerFecha(v) {
+    const m = /^(\d{4})-(\d{2})-(\d{2})(?:[T ](\d{2}):(\d{2}))?/.exec(String(v || ''));
+    if (!m) return null;
+    const d = new Date(+m[1], +m[2] - 1, +m[3], +(m[4] || 0), +(m[5] || 0));
+    return isNaN(d) ? null : d;
+  }
 
-let publicidadesData = [];
-
-let carruselIntervalo = null;
-
-let currentIndex = 0;
-
-
-
-// [SEGURIDAD] A3: escapa texto proveniente de BD/API antes de insertarlo en HTML.
-function esc(valor) {
-    return String(valor ?? '').replace(/[&<>"']/g, (ch) => ({
-        '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
-    }[ch]));
-}
-
-// [RENDIMIENTO] Las imágenes de eventos llegan como /api/img/...?v=hash y el
-// servidor las entrega en WebP al ancho pedido (400, 800 o 1200 px).
-function urlConAncho(url, ancho) {
-    if (!url || !url.startsWith('/api/img/')) return url;
-    return url + (url.includes('?') ? '&' : '?') + 'w=' + ancho;
-}
-
-// Color de fondo de una imagen (mismo origen) para rellenar el espacio que deja
-// un banner mostrado completo. Si el navegador no lo permite, queda el fondo oscuro.
-function aplicarColorPromedio(img, destino) {
+  // [RENDIMIENTO] Las fotos llegan como /api/img/...?v=hash; el servidor las entrega en WebP al ancho pedido.
+  const conAncho = (url, w) => (!url || !url.startsWith('/api/img/')) ? url : url + (url.includes('?') ? '&' : '?') + 'w=' + w;
+  function imgAttrs(url, sizes, ancho = 800) {
+    if (!url) return '';
+    if (!url.startsWith('/api/img/')) return `src="${esc(url)}"`;
+    const srcset = [400, 800, 1200].map(w => `${esc(conAncho(url, w))} ${w}w`).join(', ');
+    return `src="${esc(conAncho(url, ancho))}" srcset="${srcset}" sizes="${sizes}"`;
+  }
+  // Afiches o ilustraciones (verticales, o de fondo claro y con texto propio): se muestran
+  // completos, sin recortar ni ponerles texto encima. Las fotos se mantienen a todo el ancho.
+  function esAfiche(img) {
+    if (!img.naturalWidth) return false;
+    if (img.naturalWidth / img.naturalHeight < 1.25) return true;
     try {
-        const c = document.createElement('canvas');
-        c.width = 8; c.height = 8;
-        const ctx = c.getContext('2d', { willReadFrequently: true });
-        ctx.drawImage(img, 0, 0, 8, 8);
-        const d = ctx.getImageData(0, 0, 8, 8).data;
-        // Solo el borde de la imagen (lo que queda pegado al relleno). Se usa la
-        // mediana por brillo para que líneas o dibujos del borde no oscurezcan el color.
-        const borde = [];
-        for (let y = 0; y < 8; y++) for (let x = 0; x < 8; x++) {
-            if (x > 0 && x < 7 && y > 0 && y < 7) continue;
-            const i = (y * 8 + x) * 4;
-            borde.push([d[i], d[i + 1], d[i + 2]]);
-        }
-        borde.sort((p, q) => (p[0] * 299 + p[1] * 587 + p[2] * 114) - (q[0] * 299 + q[1] * 587 + q[2] * 114));
-        const [r, g, b] = borde[Math.floor(borde.length / 2)];
-        destino.style.background = `rgb(${r}, ${g}, ${b})`;
-    } catch (e) { /* imagen de otro origen: se mantiene el fondo */ }
-}
-
-function atributosImagen(url, sizes) {
-    if (!url || !url.startsWith('/api/img/')) return `src="${esc(url)}"`;
-    const srcset = [400, 800, 1200].map((w) => `${esc(urlConAncho(url, w))} ${w}w`).join(', ');
-    return `src="${esc(urlConAncho(url, 800))}" srcset="${srcset}" sizes="${sizes}"`;
-}
-
-// Función de ayuda para normalizar texto (evita errores con tildes y mayúsculas)
-
-function normalizarTexto(texto) {
-
-    return (texto || '')
-
-        .toLowerCase()
-
-        .normalize('NFD')
-
-        .replace(/[\u0300-\u036f]/g, '')
-
-        .trim();
-
-}
-
-
-
-function renderizarSesion() {
-
-    const contenedor = document.getElementById('contenedor-boton-sesion');
-
-    if (!contenedor) return;
-
-
-
-    const usuarioGuardado = localStorage.getItem('usuario_ticketera');
-
-    let usuario = null;
-
+      const c = document.createElement('canvas'); c.width = 16; c.height = 16;
+      const g = c.getContext('2d', { willReadFrequently: true });
+      g.drawImage(img, 0, 0, 16, 16);
+      const d = g.getImageData(0, 0, 16, 16).data;
+      let claros = 0;
+      for (let i = 0; i < d.length; i += 4) if (d[i] * .299 + d[i + 1] * .587 + d[i + 2] * .114 > 205) claros++;
+      return claros / 256 > .55; // más de la mitad de la imagen casi blanca: afiche
+    } catch (_) { return false; }
+  }
+  function marcarSiEsAfiche(img, alMarcar) {
+    const revisar = () => { if (esAfiche(img)) alMarcar(); };
+    if (img.complete && img.naturalWidth) revisar(); else img.addEventListener('load', revisar, { once: true });
+  }
+  // Color del borde del banner para rellenar el espacio que deja al mostrarse completo.
+  function colorDeBorde(img, destino) {
     try {
+      const c = document.createElement('canvas'); c.width = 8; c.height = 8;
+      const g = c.getContext('2d', { willReadFrequently: true });
+      g.drawImage(img, 0, 0, 8, 8);
+      const d = g.getImageData(0, 0, 8, 8).data, borde = [];
+      for (let y = 0; y < 8; y++) for (let x = 0; x < 8; x++) {
+        if (x > 0 && x < 7 && y > 0 && y < 7) continue;
+        const i = (y * 8 + x) * 4; borde.push([d[i], d[i + 1], d[i + 2]]);
+      }
+      borde.sort((p, q) => (p[0] * 299 + p[1] * 587 + p[2] * 114) - (q[0] * 299 + q[1] * 587 + q[2] * 114));
+      const [r, gg, b] = borde[borde.length >> 1];
+      destino.style.background = `rgb(${r},${gg},${b})`;
+    } catch (_) { /* imagen de otro origen: queda el fondo */ }
+  }
 
-        usuario = usuarioGuardado ? JSON.parse(usuarioGuardado) : null;
+  // ---------- datos ----------
+  let T = [];          // talleres próximos, ya normalizados
+  let cargaFallo = false;
+  let publicidad = [];
+  const porId = new Map();
 
-    } catch (error) {
-
-        localStorage.removeItem('usuario_ticketera');
-
-    }
-
-
-
-    if (localStorage.getItem('usuario_autenticado')) {
-
-        const nombre = usuario?.nombre || 'Organizador';
-
-        contenedor.innerHTML = `<a href="dashboard.html" class="text-amber-700 hover:text-amber-800 font-bold transition">Hola, ${esc(nombre)}</a>`;
-
-        return;
-
-    }
-
-
-
-    if (!contenedor.querySelector('a[href="login.html"]')) {
-        contenedor.innerHTML = '<a href="login.html" class="text-slate-800 hover:text-black font-bold transition">Portal de organizadores</a>';
-    }
-
-}
-
-
-
-// Redirección al checkout
-
-function irAlCheckout(id) {
-
-    const eventoSeleccionado = eventosData.find(e => e.id === id);
-
-    if (eventoSeleccionado) {
-
-        localStorage.setItem('evento_seleccionado', JSON.stringify(eventoSeleccionado));
-
-        window.location.href = 'checkout.html';
-
-    } else {
-
-        alert("Evento no encontrado.");
-
-    }
-
-}
-
-
-
-// Formateador de fecha y hora
-
-function formatearFechaLegible(fechaISO) {
-
-    if (!fechaISO || fechaISO === "undefined" || fechaISO === "null") {
-
-        return "📅 Fecha a confirmar";
-
-    }
-
-    try {
-
-        if (typeof fechaISO === 'string' && fechaISO.includes('T')) {
-
-            const [fechaPart, horaPart] = fechaISO.split('T');
-
-            const [ano, mes, dia] = fechaPart.split('-');
-
-            const horaLimpia = horaPart.substring(0, 5);
-
-            return `📅 ${dia}/${mes}/${ano} - ⏰ ${horaLimpia} hrs`;
-
-        }
-
-       
-
-        const fechaObj = new Date(fechaISO);
-
-        if (isNaN(fechaObj.getTime())) return `📅 ${fechaISO}`;
-
-       
-
-        const fechaTexto = fechaObj.toLocaleDateString('es-CL', { day: '2-digit', month: '2-digit', year: 'numeric' });
-
-        const horaTexto = fechaObj.toLocaleTimeString('es-CL', { hour: '2-digit', minute: '2-digit' });
-
-        return `📅 ${fechaTexto} - ⏰ ${horaTexto} hrs`;
-
-    } catch (e) {
-
-        return `📅 ${fechaISO}`;
-
-    }
-
-}
-
-
-
-// 1. INICIALIZAR MAPA
-// [RENDIMIENTO] El mapa (Leaflet + mosaicos) se crea recién cuando su sección
-// se acerca a la pantalla, para no competir con la carga inicial de la portada.
-let listaPendienteMapa = null;
-
-function prepararMapaDiferido() {
-    const mapaContainer = document.getElementById('mapa');
-    if (!mapaContainer) return;
-    const crear = () => {
-        if (map) return;
-        inicializarMapa();
-        renderizarMarcadoresMapa(listaPendienteMapa || eventosData);
+  function normalizar(ev) {
+    const d = leerFecha(ev.fecha);
+    const precios = (Array.isArray(ev.categorias) ? ev.categorias : []).map(c => Number(c && c.precio)).filter(n => Number.isFinite(n) && n >= 0);
+    const cupos = Number(ev.tickets_max) || 0, vendidos = Number(ev.tickets_vendidos) || 0;
+    return {
+      id: Number(ev.id), raw: ev, d,
+      titulo: ev.titulo || 'Taller', categoria: ev.categoria || 'General',
+      comuna: titulo(ev.comuna), direccion: ev.direccion || '',
+      descripcion: ev.descripcion || '', precio: precios.length ? Math.min(...precios) : 0,
+      cupos, vendidos, quedan: cupos > 0 ? Math.max(0, cupos - vendidos) : null,
+      sinCupo: cupos > 0 && vendidos >= cupos,
+      img: ev.imagen || '', profesional: ev.profesional_nombre || '', profesionalImg: ev.profesional_imagen || '',
+      lat: Number(ev.lat), lng: Number(ev.lng)
     };
-    if (!('IntersectionObserver' in window)) return crear();
-    const observador = new IntersectionObserver((entradas) => {
-        if (entradas.some((e) => e.isIntersecting)) {
-            observador.disconnect();
-            crear();
-        }
-    }, { rootMargin: '400px 0px' });
-    observador.observe(mapaContainer);
-}
+  }
 
-function inicializarMapa() {
-
-    const mapaContainer = document.getElementById('mapa');
-
-    if (!mapaContainer) return;
-
-
-
+  async function leerJSON(url) {
     try {
+      const r = await fetch(url, { credentials: 'same-origin' });
+      if (!r.ok) throw new Error('HTTP ' + r.status);
+      return await r.json();
+    } catch (e) { console.error('No se pudo cargar ' + url, e); return null; }
+  }
 
-        if (typeof L === 'undefined') {
+  // ---------- header ----------
+  const top = $('#top');
+  const onScroll = () => top.classList.toggle('scrolled', scrollY > 10);
+  addEventListener('scroll', onScroll, { passive: true }); onScroll();
+  const menuBtn = $('#menuBtn');
+  menuBtn.addEventListener('click', () => {
+    const abierto = top.classList.toggle('menu-open');
+    menuBtn.setAttribute('aria-expanded', abierto ? 'true' : 'false');
+    menuBtn.setAttribute('aria-label', abierto ? 'Cerrar menú' : 'Abrir menú');
+  });
+  top.addEventListener('click', e => {
+    if (e.target.closest('.nav a') && top.classList.contains('menu-open')) menuBtn.click();
+  });
 
-            console.warn('Leaflet no está disponible (L indefinido). Revisa que /vendor/leaflet/leaflet.js se haya cargado sin bloqueos.');
+  function renderizarSesion() {
+    const cont = $('#contenedor-boton-sesion');
+    if (!cont || !localStorage.getItem('usuario_autenticado')) return;
+    let nombre = 'Organizador';
+    try { nombre = JSON.parse(localStorage.getItem('usuario_ticketera') || '{}').nombre || nombre; } catch (_) { localStorage.removeItem('usuario_ticketera'); }
+    cont.innerHTML = `<a class="portal-link" href="dashboard.html">Hola, ${esc(nombre)}</a>`;
+  }
 
-            mapaContainer.innerHTML = '<div class="w-full h-full flex items-center justify-center text-slate-400 text-sm font-medium">Mapa no disponible en este momento</div>';
+  // ---------- acciones reales ----------
+  function irAlCheckout(id) {
+    const t = porId.get(Number(id));
+    if (!t || t.sinCupo) return;
+    // checkout.html lee el taller desde aquí, igual que antes.
+    localStorage.setItem('evento_seleccionado', JSON.stringify(t.raw));
+    location.href = 'checkout.html';
+  }
+  const textoInfo = t => t && t.sinCupo ? 'Sin cupo — Separa tu cupo para el próximo taller' : 'Próximamente — Recibe mayor información';
+  const botonComprar = (t, extra = '') => t.sinCupo
+    ? `<button class="btn ${extra}" type="button" disabled>Sin cupos disponibles</button>`
+    : `<button class="btn ${extra}" type="button" data-buy="${t.id}">Comprar entradas</button>`;
 
-            return;
+  // ---------- carrusel ----------
+  const hero = $('.hero'), track = $('#heroTrack'), bars = $('#heroBars');
+  const DUR = 6;
+  let cur = 0, slides = [], barBtns = [];
 
-        }
-
-        if (map !== null) map.remove();
-
-
-
-        map = L.map('mapa').setView([-33.435, -70.620], 12);
-
-        L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}', {
-
-            attribution: 'Tiles &copy; Esri &mdash; Source: Esri, DeLorme, NAVTEQ, USGS, Intermap, iPC, NRCAN, Esri Japan, METI, Esri China (Hong Kong), Esri (Thailand), TomTom, 2012',
-
-            maxZoom: 19
-
-        }).addTo(map);
-
-
-
-        // Capa dinámica para limpiar y agregar pines
-
-        markersLayer = L.layerGroup().addTo(map);
-
-
-
-        setTimeout(() => map.invalidateSize(), 300);
-
-    } catch (err) {
-
-        if (err && err.name === 'ReferenceError') {
-
-            console.error('Error mapa: referencia no definida (¿Leaflet cargó correctamente?). Detalle:', err.message);
-
-        } else {
-
-            console.error("Error mapa:", err);
-
-        }
-
-        mapaContainer.innerHTML = '<div class="w-full h-full flex items-center justify-center text-slate-400 text-sm font-medium">Mapa no disponible en este momento</div>';
-
+  function armarCarrusel() {
+    const items = [...publicidad.map(p => ({ pub: p })), ...T.map(t => ({ t }))];
+    if (!items.length) {
+      $('#heroEmptyTxt').textContent = 'Muy pronto publicaremos nuevos talleres. Déjanos tus datos en Postula tu taller o escríbenos a contacto@viveticket.cl.';
+      return;
     }
-
-}
-
-window.addEventListener('resize', () => {
-
-    if (map) map.invalidateSize();
-
-});
-
-
-
-// 2. RENDERIZAR MARCADORES DEL MAPA
-
-function renderizarMarcadoresMapa(lista = eventosData) {
-
-    listaPendienteMapa = lista;
-
-    if (!map || !markersLayer) return;
-
-
-
-    // Limpia los pines anteriores
-
-    markersLayer.clearLayers();
-
-
-
-    const bounds = [];
-
-
-
-    lista.forEach(ev => {
-
-        if (ev.lat && ev.lng) {
-
-            const precioMin = ev.categorias && ev.categorias.length > 0 ? ev.categorias[0].precio : 0;
-
-            const fechaTxt = formatearFechaLegible(ev.fecha);
-
-
-
-            const popupHTML = `
-
-                <div class="text-[#1E293B] font-brand p-1 min-w-[180px]">
-
-                    <strong class="text-sm block font-bold mb-1">${esc(ev.titulo)}</strong>
-
-                    <p class="text-xs text-[#64748B] mb-1">${esc(fechaTxt)}</p>
-
-                    <p class="text-xs text-[#64748B] mb-2">📍 ${esc(ev.direccion || '')} (${esc((ev.comuna || '').toUpperCase())})</p>
-
-                    <a href="https://www.google.com/maps?q=${Number(ev.lat)},${Number(ev.lng)}" target="_blank" rel="noopener noreferrer" class="inline-flex items-center gap-1 text-[10px] font-bold text-[#14805E] hover:text-[#0F6E50] underline mb-3 cursor-pointer">
-                        Abrir en Google Maps
-                    </a>
-
-                    <p class="text-xs font-black text-[#1E293B] mb-3">$${Number(precioMin).toLocaleString('es-CL')} CLP</p>
-
-                    <button onclick="irAlCheckout(${Number(ev.id)})" class="w-full bg-[#14805E] hover:bg-[#0F6E50] text-white font-bold text-xs py-2 px-3 rounded-full cursor-pointer uppercase tracking-wider transition shadow active:scale-95">
-
-                        Comprar entradas
-
-                    </button>
-
-                </div>
-
-            `;
-
-
-
-            const marker = L.marker([ev.lat, ev.lng]).bindPopup(popupHTML);
-
-            markersLayer.addLayer(marker);
-
-            bounds.push([ev.lat, ev.lng]);
-
-        }
-
-    });
-
-
-
-    // Si hay pines encontrados, auto-enfoca el mapa
-
-    if (bounds.length > 0) {
-
-        map.fitBounds(bounds, { padding: [50, 50], maxZoom: 14 });
-
-    }
-
-}
-
-
-
-// 3. RENDERIZAR CARRUSEL COMPLETO
-
-function estaSinCupo(ev) {
-
-    const max = Number(ev && ev.tickets_max != null ? ev.tickets_max : 0);
-
-    const vend = Number(ev && ev.tickets_vendidos != null ? ev.tickets_vendidos : 0);
-
-    return max > 0 && vend >= max;
-
-}
-
-function renderizarCarruselSuperior(lista = eventosData) {
-
-    const container = document.getElementById('carousel-inner');
-
-    if (!container) return;
-
-
-container.innerHTML = '';
-
-
-
-    let slidesCarrusel = [];
-
-
-
-    publicidadesData.forEach(pub => {
-
-        slidesCarrusel.push({ tipo: 'publicidad', datos: pub });
-
-    });
-
-
-
-    lista.forEach(ev => {
-
-        slidesCarrusel.push({ tipo: 'evento', datos: ev });
-
-    });
-
-
-
-    if (slidesCarrusel.length === 0) {
-
-        return;
-
-    }
-
-
-
-    slidesCarrusel.forEach((slideDef, idx) => {
-
-
-
-        const esPublicidad = slideDef.tipo === 'publicidad';
-
-        const ev = slideDef.datos;
-
-
-
-        if (esPublicidad) {
-
-            const slidePub = document.createElement('div');
-
-            slidePub.className = `carousel-item absolute inset-0 w-full h-full transition-opacity duration-700 ease-in-out ${idx === 0 ? 'opacity-100 z-10' : 'opacity-0 z-0'} overflow-hidden cursor-pointer`;
-
-            slidePub.title = ev.titulo || 'Publicidad';
-
-            const imagenPub = ev.imagen || 'https://images.unsplash.com/photo-1506126613408-eca07ce68773?w=1200';
-
-            slidePub.style.background = '#0d1117';
-
-            slidePub.innerHTML = `
-
-                <!-- El banner se muestra completo (sin recortar) en cualquier pantalla; el espacio
-                     sobrante se rellena con el color promedio del propio banner. -->
-                <img ${atributosImagen(imagenPub, '100vw')} ${idx === 0 ? 'fetchpriority="high" loading="eager"' : 'loading="lazy"'} decoding="async" class="relative w-full h-full object-contain object-center" alt="${esc(ev.titulo || 'Publicidad')}">
-
-            `;
-
-            slidePub.onclick = (e) => {
-
-                e.preventDefault();
-
-                const mapa = document.getElementById('mapa');
-
-                if (mapa) mapa.scrollIntoView({ behavior: 'smooth', block: 'center' });
-
-            };
-
-            const imgPub = slidePub.querySelector('img');
-            if (imgPub) {
-                if (imgPub.complete && imgPub.naturalWidth) aplicarColorPromedio(imgPub, slidePub);
-                else imgPub.addEventListener('load', () => aplicarColorPromedio(imgPub, slidePub), { once: true });
-            }
-
-            container.appendChild(slidePub);
-
-            return;
-
-        }
-
-        const flyer = ev.imagen || 'https://images.unsplash.com/photo-1506126613408-eca07ce68773?w=1200';
-
-        const fechaFormateada = formatearFechaLegible(ev.fecha);
-
-        const slide = document.createElement('div');
-
-       
-
-        slide.className = `carousel-item absolute inset-0 w-full h-full transition-opacity duration-700 ease-in-out ${idx === 0 ? 'opacity-100 z-10' : 'opacity-0 z-0'} overflow-hidden`;
-
-        slide.style.backgroundImage = '';
-        slide.style.background = '#0d1117';
-
-
-        const precioMin = ev.categorias && ev.categorias.length > 0 ? ev.categorias[0].precio : 0;
-
-
-
-        slide.innerHTML = `
-
-            <div class="absolute inset-0 bg-gradient-to-r from-black/85 via-black/55 to-transparent z-10"></div>
-
-            <img ${atributosImagen(flyer, '100vw')} ${idx === 0 ? 'fetchpriority="high" loading="eager"' : 'loading="lazy"'} decoding="async" class="absolute inset-0 w-full h-full object-cover object-center" alt="${esc(ev.titulo)}">
-
-            <div class="relative z-20 px-8 md:px-16 max-w-2xl text-white carousel-content">
-
-                <span class="inline-block bg-[#A0E1C9] text-[#065F46] text-sm font-bold uppercase tracking-wider px-7 py-3 rounded-full mb-3">${esc(ev.categoria || 'Evento')}</span>
-
-                <h2 class="text-2xl sm:text-3xl md:text-4xl font-extrabold text-white leading-tight mb-3">${esc(ev.titulo)}</h2>
-
-                <div class="flex items-center gap-2 mb-2">
-                    <svg class="w-4 h-4 text-slate-200 shrink-0" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" d="M12 6v6h4.5m4.5 0a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
-                    <span class="text-sm font-medium text-slate-100">${esc(fechaFormateada.replace('📅 ', '').replace('⏰ ', ''))}</span>
-                </div>
-
-                <div class="flex items-center gap-2 mb-4">
-                    <svg class="w-4 h-4 text-slate-200 shrink-0" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" d="M15 10.5a3 3 0 11-6 0 3 3 0 016 0z"/><path stroke-linecap="round" stroke-linejoin="round" d="M19.5 10.5c0 7.142-7.5 11.25-7.5 11.25S4.5 17.642 4.5 10.5a7.5 7.5 0 1115 0z"/></svg>
-                    <span class="text-sm font-medium text-slate-100">${esc(ev.direccion)} (${esc((ev.comuna || '').toUpperCase())}) — $${Number(precioMin).toLocaleString('es-CL')} CLP</span>
-                </div>
-
-                <p class="text-sm text-slate-200 line-clamp-2 mb-6">${esc(ev.descripcion || '')}</p>
-
-                <button onclick="abrirModalInscripcion(${Number(ev.id)})" class="rounded-full ${estaSinCupo(ev) ? 'bg-zinc-500 hover:bg-zinc-500 opacity-80 cursor-not-allowed' : 'bg-[#14805E] hover:bg-[#0F6E50] cursor-pointer'} text-white font-bold px-7 py-3 text-sm uppercase tracking-wider transition-all shadow-md active:scale-95">
-                    ${estaSinCupo(ev) ? 'Sin cupo — Separa tu cupo para el próximo taller' : 'Próximamente — Recibe mayor información aquí'}
-                </button>
-
+    $('#heroEmpty').remove();
+    $('#heroUi').hidden = false;
+    $('#heroTotal').textContent = dos(items.length);
+    let primerTitulo = true;
+    items.forEach((it, i) => {
+      const s = document.createElement('div');
+      s.setAttribute('role', 'group');
+      s.setAttribute('aria-roledescription', 'diapositiva');
+      const prio = i === 0 ? 'fetchpriority="high" loading="eager"' : 'loading="lazy"';
+      const bg = document.createElement('div');
+      bg.className = 'slide-bg';
+      if (it.pub) {
+        const p = it.pub;
+        s.className = 'slide pub';
+        s.setAttribute('aria-label', `${i + 1} de ${items.length}: ${p.titulo || 'Publicidad'}`);
+        bg.innerHTML = `<img ${imgAttrs(p.imagen, '100vw', 1200)} alt="${esc(p.titulo || 'Publicidad')}" ${prio} decoding="async">`;
+        s.appendChild(bg);
+        const img = bg.querySelector('img');
+        if (img) { if (img.complete && img.naturalWidth) colorDeBorde(img, bg); else img.addEventListener('load', () => colorDeBorde(img, bg), { once: true }); }
+        s.addEventListener('click', () => {
+          if (p.enlace && /^https?:\/\//i.test(p.enlace)) location.href = p.enlace;
+          else $('#talleres').scrollIntoView({ behavior: reduce ? 'auto' : 'smooth' });
+        });
+      } else {
+        const t = it.t;
+        s.className = 'slide';
+        s.setAttribute('aria-label', `${i + 1} de ${items.length}: ${t.titulo}`);
+        const h = primerTitulo ? 'h1' : 'h2';
+        primerTitulo = false;
+        const avatar = t.profesionalImg
+          ? `<img src="${esc(conAncho(t.profesionalImg, 400))}" alt="" width="40" height="40" loading="lazy">`
+          : `<span class="ini" aria-hidden="true">${esc(iniciales(t.profesional))}</span>`;
+        s.innerHTML = `
+          <div class="slide-copy">
+            <p class="slide-tag"><i></i>${esc(t.categoria)} · ${esc(t.comuna)}</p>
+            <${h} class="${h === 'h2' ? 'h1-like' : ''}">${esc(t.titulo)}</${h}>
+            ${t.profesional ? `<p class="slide-prof">${avatar}<span>Imparte <b>${esc(t.profesional)}</b></span></p>` : ''}
+            <p class="slide-date"><span>${corto(t.d)}</span><span>${hora(t.d)}</span><span class="price">${clp(t.precio)}</span></p>
+            <div class="slide-cta">
+              ${botonComprar(t)}
+              <button class="btn btn-line" type="button" data-info="${t.id}">${textoInfo(t)}</button>
             </div>
-
-        `;
-
-        container.appendChild(slide);
-
-    });
-
-    // Margen superior proporcional al total de texto: centra el bloque dentro de la imagen
-    container.querySelectorAll('.carousel-content').forEach(bloque => {
-        const slide = bloque.closest('.carousel-item');
-        if (!slide) return;
-        const altoImagen = slide.offsetHeight;
-        const altoBloque = bloque.offsetHeight;
-        bloque.style.marginTop = Math.max(24, Math.floor((altoImagen - altoBloque) / 2)) + 'px';
-    });
-
-
-
-    configurarControlesYAutoplayCarrusel();
-
-}
-
-
-
-// 4. LÓGICA DE ROTACIÓN AUTOMÁTICA Y FLECHAS
-
-function cambiarDiapositiva(siguienteIndice) {
-
-    const slides = document.querySelectorAll('.carousel-item');
-
-    if (slides.length <= 1) return;
-
-
-
-    slides[currentIndex].classList.replace('opacity-100', 'opacity-0');
-
-    slides[currentIndex].classList.replace('z-10', 'z-0');
-
-
-
-    currentIndex = siguienteIndice;
-
-    slides[currentIndex].classList.replace('opacity-0', 'opacity-100');
-
-    slides[currentIndex].classList.replace('z-0', 'z-10');
-
-}
-
-
-
-function configurarControlesYAutoplayCarrusel() {
-
-    const slides = document.querySelectorAll('.carousel-item');
-
-    if (slides.length <= 1) return;
-
-
-
-    if (carruselIntervalo) clearInterval(carruselIntervalo);
-
-
-
-    carruselIntervalo = setInterval(() => {
-
-        const siguiente = (currentIndex + 1) % slides.length;
-
-        cambiarDiapositiva(siguiente);
-
-    }, 5000);
-
-
-
-    const btnNext = document.getElementById('nextBtn');
-
-    if (btnNext) {
-
-        btnNext.onclick = () => {
-
-            clearInterval(carruselIntervalo);
-
-            const siguiente = (currentIndex + 1) % slides.length;
-
-            cambiarDiapositiva(siguiente);
-
-        };
-
-    }
-
-
-
-    const btnPrev = document.getElementById('prevBtn');
-
-    if (btnPrev) {
-
-        btnPrev.onclick = () => {
-
-            clearInterval(carruselIntervalo);
-
-            const anterior = (currentIndex - 1 + slides.length) % slides.length;
-
-            cambiarDiapositiva(anterior);
-
-        };
-
-    }
-
-}
-
-
-
-// 5. RENDERIZAR TARJETAS DE CATEGORÍA
-
-function renderizarGrillasPorCategoria(lista = eventosData) {
-
-    const categorias = ["Salud mental", "Entretenimiento", "Educación", "Cultura"];
-
-   
-
-    categorias.forEach(cat => {
-
-        const grid = document.getElementById(`grid-${cat}`);
-
-        if (!grid) return;
-
-   
-
-        grid.innerHTML = '';
-        grid.classList.remove('min-h-[520px]');
-
-        const filtrados = lista.filter(e => e.categoria === cat);
-
-
-
-        if (filtrados.length === 0) {
-
-            grid.innerHTML = `<p class="text-gray-500 text-sm col-span-3">No hay eventos disponibles en esta categoría por el momento.</p>`;
-
-            return;
-
-        }
-
-
-
-        filtrados.forEach(ev => {
-
-            const precioMin = ev.categorias && ev.categorias.length > 0 ? ev.categorias[0].precio : 0;
-
-            const fechaFormateada = formatearFechaLegible(ev.fecha);
-
-            const flyerImg = ev.imagen || 'https://images.unsplash.com/photo-1506126613408-eca07ce68773?w=500';
-
-
-
-            const card = document.createElement('div');
-
-            card.className = "bg-white rounded-2xl shadow-md border border-gray-100 p-6 flex flex-col items-center text-center transition-transform hover:scale-[1.02] duration-300";
-
-           
-
-            card.innerHTML = `
-
-                <div class="w-full bg-zinc-100 rounded-2xl h-64 flex items-center justify-center text-gray-400 font-bold mb-3 overflow-hidden relative">
-
-                    <img ${atributosImagen(flyerImg, '(min-width: 1024px) 400px, (min-width: 640px) 50vw, 100vw')} loading="lazy" decoding="async" width="400" height="256" class="w-full h-full object-cover rounded-2xl" alt="${esc(ev.titulo)}">
-
-                </div>
-
-               
-
-                <div class="bg-[#A0E1C9]/30 text-[#065F46] rounded-full px-3 py-1.5 text-xs font-bold mb-4 w-fit">
-
-                    ${esc(fechaFormateada)}
-
-                </div>
-
-               
-
-                <h3 class="text-xl font-black text-slate-900 mb-1">${esc(ev.titulo)}</h3>
-
-                <p class="text-slate-900 font-black text-lg mb-6">$${Number(precioMin).toLocaleString('es-CL')} CLP</p>
-
-                <div class="w-full space-y-2 mt-auto">
-                    <button onclick="abrirModalInscripcion(${Number(ev.id)})" class="w-full ${estaSinCupo(ev) ? 'bg-zinc-200 hover:bg-zinc-200 text-zinc-500 border-zinc-200 cursor-not-allowed' : 'bg-[#A0E1C9]/20 hover:bg-[#A0E1C9]/40 text-[#1B5E4B] border-[#A0E1C9] cursor-pointer'} font-bold py-2.5 rounded-xl uppercase tracking-wider text-xs transition-colors border">
-                        ${estaSinCupo(ev) ? 'Sin cupo — Separa tu cupo para el próximo taller' : 'Próximamente — Recibe mayor información'}
-                    </button>
-                    <button onclick="${estaSinCupo(ev) ? 'return false' : `irAlCheckout(${Number(ev.id)})`}" ${estaSinCupo(ev) ? 'disabled' : ''} class="w-full ${estaSinCupo(ev) ? 'bg-zinc-300 text-zinc-500 cursor-not-allowed shadow-none' : 'bg-[#14805E] hover:bg-[#0F6E50] text-white shadow-md active:scale-95 cursor-pointer'} font-bold py-3 rounded-xl uppercase tracking-wider text-sm transition-colors">
-                        ${estaSinCupo(ev) ? 'Sin cupos disponibles' : 'Comprar Entradas'}
-                    </button>
-                </div>
-
-            `;
-
-            grid.appendChild(card);
-
+          </div>
+          ${t.quedan !== null ? `<div class="stub"><small>Quedan</small><b>${t.quedan} de ${t.cupos} cupos</b><div class="bar"><i style="width:${Math.round((t.vendidos / t.cupos) * 100)}%"></i></div></div>` : ''}`;
+        bg.innerHTML = `<img ${imgAttrs(t.img, '100vw', 1200)} alt="" ${prio} decoding="async">`;
+        s.prepend(bg);
+        const img = bg.querySelector('img');
+        if (img) marcarSiEsAfiche(img, () => {
+          bg.innerHTML = `<img src="${esc(img.currentSrc || img.src)}" alt="" class="blur"><img src="${esc(img.currentSrc || img.src)}" alt="" class="fit">`;
         });
+      }
+      track.appendChild(s);
+      slides.push(s);
 
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.setAttribute('role', 'tab');
+      b.setAttribute('aria-label', it.pub ? (it.pub.titulo || 'Publicidad') : it.t.titulo);
+      b.innerHTML = '<i></i>';
+      b.style.setProperty('--dur', DUR + 's');
+      b.addEventListener('click', () => go(i, true));
+      bars.appendChild(b);
+      barBtns.push(b);
     });
 
-}
+    barBtns.forEach(b => b.querySelector('i').addEventListener('animationend', () => go(cur + 1)));
+    $('#heroPrev').addEventListener('click', () => go(cur - 1, true));
+    $('#heroNext').addEventListener('click', () => go(cur + 1, true));
+    if (items.length < 2) { $('.hero-arrows').hidden = true; bars.hidden = true; }
+    go(0);
+  }
 
+  function go(i, user) {
+    if (!slides.length) return;
+    cur = (i + slides.length) % slides.length;
+    slides.forEach((s, k) => {
+      const on = k === cur;
+      s.classList.toggle('is-on', on);
+      s.setAttribute('aria-hidden', on ? 'false' : 'true');
+      s.querySelectorAll('a,button').forEach(el => { el.tabIndex = on ? 0 : -1; });
+    });
+    barBtns.forEach((b, k) => {
+      b.classList.remove('run', 'done');
+      b.setAttribute('aria-selected', k === cur ? 'true' : 'false');
+      if (k < cur) b.classList.add('done');
+    });
+    const activo = barBtns[cur];
+    void activo.offsetWidth; // reinicia la animación
+    if (!reduce && slides.length > 1) activo.classList.add('run'); else activo.classList.add('done');
+    $('#heroNow').textContent = dos(cur + 1);
+    hero.classList.toggle('on-pub', slides[cur].classList.contains('pub'));
+    if (user) hero.classList.remove('paused');
+  }
+  hero.addEventListener('mouseenter', () => hero.classList.add('paused'));
+  hero.addEventListener('mouseleave', () => hero.classList.remove('paused'));
+  hero.addEventListener('focusin', () => hero.classList.add('paused'));
+  hero.addEventListener('focusout', e => { if (!hero.contains(e.relatedTarget)) hero.classList.remove('paused'); });
+  document.addEventListener('visibilitychange', () => hero.classList.toggle('paused', document.hidden));
+  hero.addEventListener('keydown', e => {
+    if (e.key === 'ArrowLeft') go(cur - 1, true);
+    if (e.key === 'ArrowRight') go(cur + 1, true);
+  });
+  let x0 = null, y0 = null;
+  track.addEventListener('pointerdown', e => { if (e.pointerType !== 'mouse') { x0 = e.clientX; y0 = e.clientY; } });
+  track.addEventListener('pointerup', e => {
+    if (x0 === null) return;
+    const dx = e.clientX - x0, dy = e.clientY - y0;
+    if (Math.abs(dx) > 45 && Math.abs(dx) > Math.abs(dy)) go(cur + (dx < 0 ? 1 : -1), true);
+    x0 = null;
+  });
+  track.addEventListener('pointercancel', () => { x0 = null; });
 
+  // ---------- cartelera y filtros (un solo estado para cartelera y mapa) ----------
+  const grid = $('#grid'), chips = $('#chips'), selC = $('#fComuna'), txt = $('#buscador-global');
+  const selM = $('#mComuna'), fF = $('#fFecha'), mF = $('#mFecha'), meses = $('#mMeses');
+  const state = { cat: '', comuna: '', q: '', fecha: '', mes: '' };
+  let cards = [];
+  let mapSync = () => {};
 
-// 6. BUSCADOR GLOBAL DEL NAVBAR
+  function syncChips() { chips.querySelectorAll('.chip').forEach(b => b.setAttribute('aria-pressed', b.dataset.cat === state.cat ? 'true' : 'false')); }
+  function set(p) {
+    Object.assign(state, p);
+    selC.value = selM.value = state.comuna;
+    fF.value = mF.value = state.fecha;
+    txt.value = state.q;
+    meses.querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', b.dataset.mes === state.mes ? 'true' : 'false'));
+    syncChips(); apply();
+  }
 
-function buscarEventosGlobally() {
-    const input = document.getElementById('buscador-global');
-    const termino = normalizarTexto(input ? input.value : '');
-
-    if (!termino) {
-        renderizarCarruselSuperior();
-        renderizarGrillasPorCategoria();
-        renderizarMarcadoresMapa(eventosData);
-        if (map) map.setView([-33.435, -70.620], 12);
-        return;
+  function armarCartelera() {
+    const mkChip = (label, val, n) => {
+      const b = document.createElement('button');
+      b.type = 'button'; b.className = 'chip'; b.dataset.cat = val;
+      b.innerHTML = `${esc(label)}<small>${n}</small>`;
+      b.addEventListener('click', () => set({ cat: val }));
+      chips.appendChild(b);
+    };
+    mkChip('Todos', '', T.length);
+    [...new Set(T.map(t => t.categoria))].sort().forEach(c => mkChip(c, c, T.filter(t => t.categoria === c).length));
+    [...new Set(T.map(t => t.comuna).filter(Boolean))].sort().forEach(c => {
+      const o = `<option>${esc(c)}</option>`;
+      selC.insertAdjacentHTML('beforeend', o); selM.insertAdjacentHTML('beforeend', o);
+    });
+    if (T.length) {
+      const dias = T.map(t => diaISO(t.d)).sort();
+      [fF, mF].forEach(i => { i.min = dias[0]; i.max = dias[dias.length - 1]; });
     }
-
-    const palabrasTermino = termino.split(/\s+/);
-
-    const eventosFiltrados = eventosData.filter(ev => {
-        const textoEvento = normalizarTexto([
-            ev.titulo,
-            ev.descripcion,
-            ev.categoria,
-            ev.comuna,
-            ev.direccion
-        ].join(' '));
-
-        return palabrasTermino.every(palabra => textoEvento.includes(palabra));
+    [...new Set(T.map(t => diaISO(t.d).slice(0, 7)))].sort().forEach(m => {
+      const b = document.createElement('button');
+      b.type = 'button'; b.dataset.mes = m; b.setAttribute('aria-pressed', 'false');
+      b.textContent = NOMBRE_MES[Number(m.slice(5, 7)) - 1];
+      b.addEventListener('click', () => set({ mes: state.mes === m ? '' : m, fecha: '' }));
+      meses.appendChild(b);
     });
 
-    renderizarCarruselSuperior(eventosFiltrados);
-    renderizarGrillasPorCategoria(eventosFiltrados);
-    renderizarMarcadoresMapa(eventosFiltrados);
-
-    const seccionCategorias = document.querySelector('#categorias-search');
-    if (seccionCategorias) seccionCategorias.scrollIntoView({ behavior: 'smooth', block: 'start' });
-}
-
-// 7. FUNCIONES DE FILTRADO (BUSCAR Y LIMPIAR)
-
-function aplicarFiltrosBusqueda() {
-
-    const inputComuna = document.getElementById('filtro-comuna');
-
-    const inputFecha = document.getElementById('filtro-fecha');
-
-
-
-    const comunaSeleccionada = normalizarTexto(inputComuna ? inputComuna.value : 'todas');
-
-    const fechaSeleccionada = inputFecha ? inputFecha.value : ''; // Formato: YYYY-MM-DD
-
-
-
-    const eventosFiltrados = eventosData.filter(ev => {
-
-        // Coincidencia de comuna
-
-        const comunaEv = normalizarTexto(ev.comuna);
-
-        const matchComuna = (comunaSeleccionada === 'todas' || comunaEv === comunaSeleccionada);
-
-
-
-        // Coincidencia de fecha
-
-        let matchFecha = true;
-
-        if (fechaSeleccionada) {
-
-            const fechaEvFormato = (ev.fecha || '').slice(0, 10);
-
-            matchFecha = (fechaEvFormato === fechaSeleccionada);
-
-        }
-
-
-
-        return matchComuna && matchFecha;
-
+    cards = T.map(t => {
+      const el = document.createElement('article');
+      el.className = 'ticket reveal';
+      const left = t.quedan === null ? '' : t.sinCupo
+        ? '<span class="tleft sin">Sin cupos</span>'
+        : `<span class="tleft ${t.quedan <= 3 ? 'hot' : ''}">${t.quedan <= 3 ? '¡Últimos ' + t.quedan + '!' : t.quedan + ' cupos'}</span>`;
+      el.innerHTML = `
+        <button class="ticket-open" type="button" data-open="${t.id}" aria-label="Ver detalle: ${esc(t.titulo)}, ${esc(largo(t.d))}, ${esc(t.comuna)}, ${clp(t.precio)}"></button>
+        <div class="ticket-img"><img ${imgAttrs(t.img, '(min-width: 1024px) 400px, (min-width: 640px) 50vw, 100vw')} alt="" loading="lazy" decoding="async"><span class="ticket-cat">${esc(t.categoria)}</span></div>
+        <div class="ticket-cut"></div>
+        <div class="ticket-body">
+          <div class="tdate" aria-hidden="true"><small>${DIAS[t.d.getDay()]}</small><b>${dos(t.d.getDate())}</b><small>${MESES[t.d.getMonth()]}</small></div>
+          <div><h3>${esc(t.titulo)}</h3><p class="tmeta">${hora(t.d)} h · ${esc(t.comuna)}</p></div>
+          <div class="tfoot"><span class="tprice">${clp(t.precio)}</span>${left}</div>
+        </div>
+        <div class="ticket-actions">
+          <button class="btn btn-info" type="button" data-info="${t.id}">${textoInfo(t)}</button>
+          ${botonComprar(t)}
+        </div>`;
+      const img = el.querySelector('.ticket-img img');
+      if (img) marcarSiEsAfiche(img, () => img.classList.add('contain'));
+      grid.appendChild(el);
+      return { t, el, hay: norm([t.titulo, t.descripcion, t.categoria, t.comuna, t.direccion, t.profesional].join(' ')) };
     });
 
+    selC.addEventListener('change', () => set({ comuna: selC.value }));
+    selM.addEventListener('change', () => set({ comuna: selM.value }));
+    fF.addEventListener('change', () => set({ fecha: fF.value, mes: '' }));
+    mF.addEventListener('change', () => set({ fecha: mF.value, mes: '' }));
+    const limpiar = () => set({ cat: '', comuna: '', q: '', fecha: '', mes: '' });
+    $('#mClear').addEventListener('click', limpiar);
+    $('#clearFilters').addEventListener('click', limpiar);
+    txt.addEventListener('input', () => { state.q = txt.value; apply(); });
 
+    const q = new URLSearchParams(location.search).get('q');
+    set(q ? { q } : {});
+  }
 
-    renderizarMarcadoresMapa(eventosFiltrados);
+  let applyTimer;
+  function apply() {
+    const q = norm(state.q);
+    const ok = c => (!state.cat || c.t.categoria === state.cat) && (!state.comuna || c.t.comuna === state.comuna)
+      && (!state.fecha || diaISO(c.t.d) === state.fecha) && (!state.mes || diaISO(c.t.d).slice(0, 7) === state.mes)
+      && (!q || q.split(/\s+/).every(w => c.hay.includes(w)));
+    const n = cards.filter(ok).length;
+    $('#resultCount').textContent = cargaFallo ? 'No pudimos cargar los talleres. Recarga la página en unos segundos.' : !T.length ? '' : n === T.length
+      ? `${n} ${n === 1 ? 'taller próximo' : 'talleres próximos'}` : `${n} de ${T.length} talleres`;
+    $('#empty').hidden = n > 0;
+    $('#emptyTxt').textContent = T.length ? 'No hay talleres con esos filtros.' : 'Muy pronto publicaremos nuevos talleres.';
+    $('#clearFilters').hidden = !T.length;
+    $('#mCount').textContent = n ? `${n} ${n === 1 ? 'taller' : 'talleres'} en el mapa` : 'Sin talleres con esos filtros';
+    mapSync(cards.filter(ok).map(c => c.t.id));
+    clearTimeout(applyTimer);
+    cards.forEach(c => { if (!ok(c)) c.el.classList.add('out'); });
+    applyTimer = setTimeout(() => {
+      cards.forEach(c => {
+        const show = ok(c);
+        c.el.hidden = !show;
+        if (show) requestAnimationFrame(() => c.el.classList.remove('out'));
+      });
+    }, reduce ? 0 : 220);
+  }
 
-}
+  // ---------- mapa (Leaflet, se carga al acercarse) ----------
+  function armarMapa() {
+    const list = $('#mapList'), box = $('#map');
+    const conGeo = T.filter(t => Number.isFinite(t.lat) && Number.isFinite(t.lng) && t.lat && t.lng);
+    const num = new Map(T.map((t, i) => [t.id, i + 1]));
+    const items = new Map();
+    let map = null, visibles = T.map(t => t.id), activo = null;
+    const markers = new Map();
 
+    T.forEach(t => {
+      const li = document.createElement('li');
+      li.innerHTML = `<button type="button"><span class="pin-n">${num.get(t.id)}</span><span><b>${esc(t.titulo)}</b><small>${corto(t.d)} · ${esc(t.comuna)}</small></span><span class="mp">${clp(t.precio)}</span></button>`;
+      li.querySelector('button').addEventListener('click', () => enfocar(t.id, true));
+      list.appendChild(li); items.set(t.id, li);
+    });
+    const vacio = document.createElement('li');
+    vacio.className = 'map-empty'; vacio.hidden = T.length > 0;
+    vacio.textContent = T.length ? 'No hay talleres para esa fecha o comuna.' : 'Muy pronto publicaremos nuevos talleres.';
+    list.appendChild(vacio);
 
-
-function limpiarFiltrosBusqueda() {
-
-    const inputComuna = document.getElementById('filtro-comuna');
-
-    const inputFecha = document.getElementById('filtro-fecha');
-
-
-
-    if (inputComuna) inputComuna.value = 'todas';
-
-    if (inputFecha) inputFecha.value = '';
-
-
-
-    renderizarMarcadoresMapa(eventosData);
-
-    if (map) {
-
-        map.setView([-33.435, -70.620], 12);
-
+    function enfocar(id, abrirPopup) {
+      activo = id;
+      items.forEach((li, k) => li.querySelector('button').classList.toggle('on', k === id));
+      if (!map) return;
+      markers.forEach((m, k) => m.getElement() && m.getElement().classList.toggle('on', k === id));
+      const m = markers.get(id);
+      if (m) {
+        m.setZIndexOffset(1000); markers.forEach((o, k) => k !== id && o.setZIndexOffset(0));
+        map.flyTo(m.getLatLng(), 15, { duration: reduce ? 0 : .8 });
+        if (abrirPopup) m.openPopup();
+      }
     }
-
-}
-
-
-
-// 7. CARGAR DATOS DE INICIO
-
-async function cargarDatosInicio() {
-
-    prepararMapaDiferido();
-
-    // [RENDIMIENTO] Eventos y publicidad se piden en paralelo (antes, uno tras otro).
-    const pedidoEventos = fetch('/api/eventos', { credentials: 'same-origin' });
-    const pedidoPublicidad = fetch('/api/publicidad', { credentials: 'same-origin' });
-    pedidoEventos.catch(() => {});
-    pedidoPublicidad.catch(() => {});
-
-    try {
-
-        const res = await pedidoEventos;
-
-        const textoRespuesta = await res.text();
-
-
-
-        if (!res.ok) {
-
-            throw new Error(`HTTP ${res.status}: ${textoRespuesta.slice(0, 300)}`);
-
-        }
-
-
-
-        try {
-
-            eventosData = JSON.parse(textoRespuesta || '[]');
-
-        } catch (parseError) {
-
-            console.error('La API de eventos no devolvió JSON válido:', textoRespuesta.slice(0, 500));
-
-            eventosData = [];
-
-        }
-
-    } catch (error) {
-
-        console.error('Error al cargar eventos:', error);
-
-        eventosData = [];
-
+    function encuadrar() {
+      if (!map) return;
+      const pts = visibles.map(id => markers.get(id)).filter(Boolean).map(m => m.getLatLng());
+      if (pts.length === 1) map.setView(pts[0], 15);
+      else if (pts.length) map.fitBounds(window.L.latLngBounds(pts), { padding: [60, 60], maxZoom: 15 });
+      else map.setView([-33.435, -70.62], 12);
     }
+    mapSync = ids => {
+      visibles = ids;
+      items.forEach((li, id) => { li.hidden = !ids.includes(id); });
+      vacio.hidden = ids.length > 0;
+      if (!map) return;
+      markers.forEach((m, id) => { if (ids.includes(id)) m.addTo(map); else m.remove(); });
+      encuadrar();
+    };
 
-
-
-    try {
-
-        const resPub = await pedidoPublicidad;
-
-        const textoPub = await resPub.text();
-
-        if (resPub.ok) {
-
-            try {
-
-                publicidadesData = JSON.parse(textoPub || '[]');
-
-            } catch (parseError) {
-
-                console.error('La API de publicidad no devolvió JSON válido:', textoPub.slice(0, 500));
-
-                publicidadesData = [];
-
-            }
-
-        } else {
-
-            publicidadesData = [];
-
-        }
-
-    } catch (error) {
-
-        console.error('Error al cargar publicidad:', error);
-
-        publicidadesData = [];
-
+    function crear() {
+      const L = window.L;
+      const aviso = $('#mapLoading'); if (aviso) aviso.remove();
+      map = L.map(box, { scrollWheelZoom: false });
+      L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}', {
+        maxZoom: 19, attribution: 'Tiles &copy; Esri'
+      }).addTo(map);
+      const vistos = new Map();
+      conGeo.forEach(t => {
+        // dos talleres en la misma dirección: se separan un poco para que ambos se vean
+        const key = t.lat.toFixed(4) + ',' + t.lng.toFixed(4), n = vistos.get(key) || 0; vistos.set(key, n + 1);
+        const icon = L.divIcon({ className: 'vt-pin', html: `<span><i>${num.get(t.id)}</i><em>${clp(t.precio)}</em></span>`, iconSize: [0, 0] });
+        const m = L.marker([t.lat + n * .0009, t.lng + n * .0012], { icon, title: t.titulo, keyboard: true, riseOnHover: true });
+        m.bindPopup(`<div class="pop"><b>${esc(t.titulo)}</b><p>${esc(largo(t.d))}<br>${esc(t.direccion)}, ${esc(t.comuna)}</p>
+          <div class="slide-cta"><button class="btn" type="button" data-open="${t.id}">Ver taller</button>
+          <a class="btn btn-ghost" href="https://www.google.com/maps?q=${t.lat},${t.lng}" target="_blank" rel="noopener noreferrer">Google Maps</a></div></div>`, { offset: [0, -34] });
+        m.on('click', () => enfocar(t.id, false));
+        markers.set(t.id, m);
+      });
+      mapSync(visibles);
+      if (activo) enfocar(activo);
+      addEventListener('resize', () => map.invalidateSize());
     }
+    function cargar() {
+      const css = document.createElement('link'); css.rel = 'stylesheet'; css.href = '/vendor/leaflet/leaflet.css'; document.head.appendChild(css);
+      const js = document.createElement('script'); js.src = '/vendor/leaflet/leaflet.js'; js.onload = crear;
+      js.onerror = () => { const a = $('#mapLoading'); if (a) a.textContent = 'No se pudo cargar el mapa.'; };
+      document.body.appendChild(js);
+    }
+    if ('IntersectionObserver' in window) {
+      const io = new IntersectionObserver(es => { if (es.some(e => e.isIntersecting)) { io.disconnect(); cargar(); } }, { rootMargin: '600px 0px' });
+      io.observe(box);
+    } else cargar();
+  }
 
+  // ---------- QR decorativo de "Cómo funciona" ----------
+  function pintarPase() {
+    const c = $('#qr'), g = c.getContext('2d'), N = 25, s = c.width / N;
+    let seed = 7;
+    const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+    g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height); g.fillStyle = '#1E293B';
+    const finder = (x, y) => { g.fillRect(x * s, y * s, 7 * s, 7 * s); g.fillStyle = '#fff'; g.fillRect((x + 1) * s, (y + 1) * s, 5 * s, 5 * s); g.fillStyle = '#1E293B'; g.fillRect((x + 2) * s, (y + 2) * s, 3 * s, 3 * s); };
+    for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) {
+      const inF = (x < 8 && y < 8) || (x > N - 9 && y < 8) || (x < 8 && y > N - 9);
+      if (!inF && rnd() > .52) g.fillRect(x * s, y * s, s, s);
+    }
+    finder(0, 0); finder(N - 7, 0); finder(0, N - 7);
+    const prox = T[0];
+    if (prox) { $('#passTitle').textContent = prox.titulo; $('#passMeta').textContent = `${corto(prox.d)} · ${hora(prox.d)} · ${prox.comuna}`; }
+  }
 
+  // ---------- ficha del taller ----------
+  const sheet = $('#sheet'), panel = $('.sheet-panel');
+  let actual = null, focoPrevio = null;
+  function abrirFicha(id) {
+    const t = porId.get(Number(id)); if (!t) return;
+    actual = t; focoPrevio = document.activeElement;
+    const img = $('#sImg');
+    img.className = '';
+    img.removeAttribute('srcset');
+    if (t.img) { img.src = conAncho(t.img, 800); marcarSiEsAfiche(img, () => img.classList.add('contain')); } else img.removeAttribute('src');
+    $('#sCat').textContent = `${t.categoria} · ${t.comuna}`;
+    $('#sTitle').textContent = t.titulo;
+    $('#sWhen').textContent = largo(t.d);
+    $('#sWhere').textContent = [t.direccion, t.comuna].filter(Boolean).join(', ');
+    const pr = $('#sProf');
+    pr.hidden = !t.profesional;
+    if (t.profesional) {
+      const av = t.profesionalImg ? `<img src="${esc(conAncho(t.profesionalImg, 400))}" alt="" width="48" height="48">` : `<span class="ini" aria-hidden="true">${esc(iniciales(t.profesional))}</span>`;
+      pr.innerHTML = `${av}<span><small>Imparte</small><b>${esc(t.profesional)}</b></span>`;
+    }
+    $('#sDesc').textContent = resumen(t.descripcion);
+    const ml = $('#sMapLink');
+    ml.hidden = !(t.lat && t.lng);
+    if (t.lat && t.lng) ml.href = `https://www.google.com/maps?q=${t.lat},${t.lng}`;
+    $('#sPrice').textContent = clp(t.precio);
+    $('#sLeft').textContent = t.quedan === null ? '' : t.sinCupo ? 'Sin cupos disponibles' : `Quedan ${t.quedan} de ${t.cupos} cupos`;
+    const buy = $('#sBuy');
+    buy.disabled = t.sinCupo;
+    buy.textContent = t.sinCupo ? 'Sin cupos disponibles' : 'Comprar entradas';
+    $('#sInfo').textContent = textoInfo(t);
+    sheet.hidden = false;
+    document.body.style.overflow = 'hidden';
+    hero.classList.add('paused');
+    requestAnimationFrame(() => requestAnimationFrame(() => { sheet.classList.add('open'); panel.focus(); }));
+  }
+  function cerrarFicha() {
+    if (sheet.hidden) return;
+    sheet.classList.remove('open');
+    document.body.style.overflow = '';
+    hero.classList.remove('paused');
+    setTimeout(() => { sheet.hidden = true; }, reduce ? 0 : 420);
+    if (focoPrevio) focoPrevio.focus({ preventScroll: true });
+  }
+  $('#sBuy').addEventListener('click', () => actual && irAlCheckout(actual.id));
+  $('#sInfo').addEventListener('click', () => actual && abrirModal(actual.id));
+  sheet.addEventListener('click', e => { if (e.target.closest('[data-close]')) cerrarFicha(); });
 
-    renderizarCarruselSuperior();
-
-    renderizarGrillasPorCategoria();
-
-    renderizarMarcadoresMapa(eventosData);
-
-}
-
-
-
-// 8. MODAL DE INSCRIPCIÓN
-
-function abrirModalInscripcion(eventoId, eventoNombre) {
-    const modal = document.getElementById('modal-inscripcion');
-    const titulo = document.getElementById('modal-inscripcion-titulo');
-    const inputId = document.getElementById('insc-evento-id');
-    const errorDiv = document.getElementById('insc-error');
-    const exitoDiv = document.getElementById('insc-exito');
-    const form = document.getElementById('form-inscripcion');
-
-    if (!modal) return;
-
-    // [SEGURIDAD] El título se busca en los datos ya cargados, nunca se
-    // interpola desde un atributo onclick.
-    const evento = eventosData.find((e) => String(e.id) === String(eventoId));
-    titulo.textContent = eventoNombre || evento?.titulo || '';
-    inputId.value = eventoId || '';
-    errorDiv.classList.add('hidden');
-    exitoDiv.classList.add('hidden');
+  // ---------- modal "Recibe mayor información" ----------
+  const modal = $('#modal-inscripcion'), form = $('#form-inscripcion');
+  const errorDiv = $('#insc-error'), exitoDiv = $('#insc-exito'), btnInsc = $('#btn-inscribir');
+  let focoModal = null;
+  function abrirModal(id) {
+    const t = porId.get(Number(id));
+    focoModal = document.activeElement;
     form.reset();
-    inputId.value = eventoId || '';
-    modal.classList.remove('hidden');
-    modal.classList.add('flex');
-}
+    $('#insc-evento-id').value = t ? t.id : '';
+    $('#modal-inscripcion-titulo').textContent = t ? t.titulo : '';
+    errorDiv.hidden = exitoDiv.hidden = true;
+    modal.hidden = false;
+    hero.classList.add('paused');
+    setTimeout(() => $('#insc-nombre').focus(), 30);
+  }
+  function cerrarModal() {
+    if (modal.hidden) return;
+    modal.hidden = true;
+    if (sheet.hidden) hero.classList.remove('paused');
+    if (focoModal) focoModal.focus({ preventScroll: true });
+  }
+  $('#modalX').addEventListener('click', cerrarModal);
+  modal.addEventListener('click', e => { if (e.target === modal) cerrarModal(); });
+  form.addEventListener('submit', async e => {
+    e.preventDefault();
+    const nombre = $('#insc-nombre').value.trim(), celular = $('#insc-celular').value.trim(), correo = $('#insc-correo').value.trim();
+    const eventoId = $('#insc-evento-id').value;
+    errorDiv.hidden = exitoDiv.hidden = true;
+    if (!nombre || !celular || !correo) { errorDiv.textContent = 'Por favor completa todos los campos.'; errorDiv.hidden = false; return; }
+    btnInsc.disabled = true; btnInsc.textContent = 'Enviando…';
+    try {
+      const res = await fetch('/api/inscribir', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ nombre, celular, correo, eventoId: eventoId ? Number(eventoId) : null })
+      });
+      const data = await res.json().catch(() => ({}));
+      if (res.ok) {
+        exitoDiv.textContent = '¡Solicitud enviada! Te contactaremos pronto.';
+        exitoDiv.hidden = false; form.reset();
+        setTimeout(cerrarModal, 3000);
+      } else { errorDiv.textContent = data.error || 'No se pudo enviar la solicitud.'; errorDiv.hidden = false; }
+    } catch (_) {
+      errorDiv.textContent = 'Error de conexión con el servidor.'; errorDiv.hidden = false;
+    } finally { btnInsc.disabled = false; btnInsc.textContent = 'Solicitar información'; }
+  });
 
-function cerrarModalInscripcion() {
-    const modal = document.getElementById('modal-inscripcion');
-    if (!modal) return;
-    modal.classList.add('hidden');
-    modal.classList.remove('flex');
-}
+  // ---------- clics y teclado ----------
+  document.addEventListener('click', e => {
+    const o = e.target.closest('[data-open]'); if (o) { abrirFicha(o.dataset.open); return; }
+    const b = e.target.closest('[data-buy]'); if (b) { e.stopPropagation(); irAlCheckout(b.dataset.buy); return; }
+    const i = e.target.closest('[data-info]'); if (i) { e.stopPropagation(); abrirModal(i.dataset.info); }
+  });
+  document.addEventListener('keydown', e => {
+    if (!modal.hidden) { if (e.key === 'Escape') cerrarModal(); return; }
+    if (sheet.hidden) return;
+    if (e.key === 'Escape') cerrarFicha();
+    if (e.key === 'Tab') { // mantener el foco dentro de la ficha
+      const f = [...panel.querySelectorAll('button:not([disabled]),[href]')].filter(el => !el.closest('[hidden]'));
+      if (!f.length) return;
+      const a = f[0], z = f[f.length - 1];
+      if (e.shiftKey && (document.activeElement === a || document.activeElement === panel)) { e.preventDefault(); z.focus(); }
+      else if (!e.shiftKey && document.activeElement === z) { e.preventDefault(); a.focus(); }
+    }
+  });
 
-document.addEventListener('DOMContentLoaded', () => {
+  // ---------- aparecer al hacer scroll ----------
+  function revelar() {
+    const rv = document.querySelectorAll('.reveal:not(.in)');
+    if (reduce || !('IntersectionObserver' in window)) { rv.forEach(el => el.classList.add('in')); return; }
+    const io = new IntersectionObserver(es => es.forEach(en => {
+      if (en.isIntersecting) { en.target.classList.add('in'); io.unobserve(en.target); }
+    }), { rootMargin: '0px 0px -8% 0px', threshold: .08 });
+    rv.forEach(el => io.observe(el));
+  }
+
+  // ---------- inicio ----------
+  async function iniciar() {
     renderizarSesion();
-    cargarDatosInicio();
-
-    const buscadorGlobal = document.getElementById('buscador-global');
-    if (buscadorGlobal) {
-        buscadorGlobal.addEventListener('input', buscarEventosGlobally);
-    }
-
-    const parametroBusqueda = new URLSearchParams(window.location.search).get('q');
-    if (parametroBusqueda && buscadorGlobal) {
-        buscadorGlobal.value = parametroBusqueda;
-        buscarEventosGlobally();
-    }
-
-    const form = document.getElementById('form-inscripcion');
-    if (form) {
-        form.addEventListener('submit', async (e) => {
-            e.preventDefault();
-
-            const btn = document.getElementById('btn-inscribir');
-            const errorDiv = document.getElementById('insc-error');
-            const exitoDiv = document.getElementById('insc-exito');
-
-            const nombre = document.getElementById('insc-nombre').value.trim();
-            const celular = document.getElementById('insc-celular').value.trim();
-            const correo = document.getElementById('insc-correo').value.trim();
-            const eventoId = document.getElementById('insc-evento-id').value;
-
-            errorDiv.classList.add('hidden');
-            exitoDiv.classList.add('hidden');
-
-            if (!nombre || !celular || !correo) {
-                errorDiv.innerText = 'Por favor completa todos los campos.';
-                errorDiv.classList.remove('hidden');
-                return;
-            }
-
-            btn.disabled = true;
-            btn.innerText = 'Enviando...';
-
-            try {
-                const res = await fetch('/api/inscribir', {
-                    method: 'POST',
-                    headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({ nombre, celular, correo, eventoId: eventoId ? Number(eventoId) : null })
-                });
-
-                const data = await res.json().catch(() => ({}));
-
-                if (res.ok) {
-                    exitoDiv.innerText = '¡Inscripción enviada correctamente! Te contactaremos pronto.';
-                    exitoDiv.classList.remove('hidden');
-                    form.reset();
-                    setTimeout(() => cerrarModalInscripcion(), 3000);
-                } else {
-                    errorDiv.innerText = data.error || 'No se pudo procesar la inscripción.';
-                    errorDiv.classList.remove('hidden');
-                }
-            } catch (err) {
-                errorDiv.innerText = 'Error de conexión con el servidor.';
-                errorDiv.classList.remove('hidden');
-            } finally {
-                btn.disabled = false;
-                btn.innerText = 'Enviar inscripción';
-            }
-        });
-    }
-}); 
-
+    revelar();
+    const [eventos, pubs] = await Promise.all([leerJSON('/api/eventos'), leerJSON('/api/publicidad')]);
+    const ahora = new Date();
+    T = (Array.isArray(eventos) ? eventos : []).map(normalizar)
+      .filter(t => t.d && t.d >= ahora)           // solo talleres próximos
+      .sort((a, b) => a.d - b.d);
+    T.forEach(t => porId.set(t.id, t));
+    publicidad = (Array.isArray(pubs) ? pubs : []).filter(p => p && p.imagen);
+    cargaFallo = !Array.isArray(eventos);
+    armarCarrusel();
+    armarCartelera();
+    armarMapa();
+    apply();
+    pintarPase();
+    revelar();
+    const m = location.hash.match(/^#taller-(\d+)$/); if (m) abrirFicha(m[1]);
+  }
+  addEventListener('hashchange', () => { const m = location.hash.match(/^#taller-(\d+)$/); if (m) abrirFicha(m[1]); });
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', iniciar); else iniciar();
+})();

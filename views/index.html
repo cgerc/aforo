@@ -9,7 +9,7 @@
 <!-- [RENDIMIENTO] Los datos se piden en paralelo con el CSS/JS, sin esperar a app.js -->
 <link rel="preload" href="/api/eventos" as="fetch" crossorigin="anonymous">
 <link rel="preload" href="/api/publicidad" as="fetch" crossorigin="anonymous">
-<!--BANNER_PRELOAD-->
+<link rel="preload" as="image" imagesrcset="/img/publicidad-640.webp 640w, /img/publicidad-1280.webp 1280w, /img/publicidad-1920.webp 1920w" imagesizes="100vw" fetchpriority="high">
 <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png">
 <link rel="icon" type="image/png" sizes="32x32" href="/favicon-32x32.png">
 <link rel="icon" type="image/png" sizes="16x16" href="/favicon-16x16.png">
@@ -45,7 +45,7 @@
   <!-- CARRUSEL PRINCIPAL -->
   <section class="hero" aria-roledescription="carrusel" aria-label="Talleres destacados">
     <div class="hero-track" id="heroTrack">
-      <!--BANNER_SLIDE-->
+      <div class="slide pub is-on ssr" data-pub-id="principal" role="group" aria-roledescription="diapositiva" aria-label="Publicidad"><div class="slide-bg"><img src="/img/publicidad-1920.webp" srcset="/img/publicidad-640.webp 640w, /img/publicidad-1280.webp 1280w, /img/publicidad-1920.webp 1920w" sizes="100vw" width="1920" height="1080" alt="Encuentra tu próximo taller cerca de ti. Experiencias de bienestar, aprendizaje y creatividad en tu comuna." fetchpriority="high" loading="eager" decoding="async"></div></div>
       <div class="hero-empty" id="heroEmpty"><div><h1>Talleres presenciales cerca tuyo</h1><p id="heroEmptyTxt">Cargando talleres…</p></div></div>
     </div>
     <div class="hero-ui" id="heroUi" hidden>
@@ -216,6 +216,6 @@
   </div>
 </div>
 
-<script src="app.js?v=94b3516ca5" defer></script>
+<script src="app.js?v=4d6c2678f4" defer></script>
 </body>
 </html>

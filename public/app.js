@@ -156,20 +156,16 @@
   // ---------- carrusel ----------
   const hero = $('.hero'), track = $('#heroTrack'), bars = $('#heroBars');
   const DUR = 6, DUR_PUB = 15;   // segundos por diapositiva (el banner se queda más)
-  const CADA = 2;                // el banner vuelve a aparecer cada 2 talleres
+  // Banner principal 1920x1080 (public/img/publicidad-*.webp): va una sola vez, al comienzo.
+  // Reemplaza a la publicidad id 2 de la base de datos; otras publicidades activas van una vez después.
+  const PUB_PRINCIPAL = { id: 'principal', titulo: 'Publicidad', enlace: null }, PUB_REEMPLAZADA = 2;
   let cur = 0, slides = [], barBtns = [];
 
   function armarCarrusel() {
-    // Orden: banner, 2 talleres, banner, 2 talleres... (los banners se turnan si hay varios)
-    const items = publicidad.length ? [{ pub: publicidad[0] }] : [];
-    T.forEach((t, k) => {
-      items.push({ t });
-      const ultimo = k === T.length - 1;
-      if (publicidad.length && (k + 1) % CADA === 0 && !ultimo) items.push({ pub: publicidad[((k + 1) / CADA) % publicidad.length] });
-    });
+    // Orden: banner principal, otras publicidades (una vez cada una) y los talleres. Sin repeticiones.
+    const items = [{ pub: PUB_PRINCIPAL }, ...publicidad.filter(p => p.id !== PUB_REEMPLAZADA).map(p => ({ pub: p })), ...T.map(t => ({ t }))];
     const ssr = track.querySelector('.slide.ssr');
     let ssrUsado = false;
-    if (ssr && !publicidad.some(p => String(p.id) === ssr.dataset.pubId)) ssr.remove();
     if (!items.length) {
       $('#heroEmptyTxt').textContent = 'Muy pronto publicaremos nuevos talleres. Déjanos tus datos en Postula tu taller o escríbenos a contacto@viveticket.cl.';
       return;
@@ -184,7 +180,8 @@
       const s = delServidor ? ssr : document.createElement('div');
       s.setAttribute('role', 'group');
       s.setAttribute('aria-roledescription', 'diapositiva');
-      const prio = i === 0 ? 'fetchpriority="high" loading="eager"' : 'loading="lazy"';
+      // sin carga diferida: así ninguna diapositiva se ve vacía al cambiar
+      const prio = i === 0 ? 'fetchpriority="high" loading="eager"' : 'loading="eager" fetchpriority="low"';
       const bg = document.createElement('div');
       bg.className = 'slide-bg';
       if (it.pub) {
@@ -643,7 +640,9 @@
     revelar();
     const [eventos, pubs] = await Promise.all([leerJSON('/api/eventos'), leerJSON('/api/publicidad')]);
     const ahora = new Date();
-    T = (Array.isArray(eventos) ? eventos : []).map(normalizar).filter(t => t.d);
+    // Talleres que no se muestran en la portada (siguen existiendo en la base de datos y en el panel).
+    const OCULTOS = new Set([17]); // 17: Taller sobre culpa materna
+    T = (Array.isArray(eventos) ? eventos : []).filter(e => !OCULTOS.has(Number(e.id))).map(normalizar).filter(t => t.d);
     const proximos = T.filter(t => t.d >= ahora).sort((a, b) => a.d - b.d);
     const realizados = T.filter(t => t.d < ahora).sort((a, b) => b.d - a.d);
     T = [...proximos, ...realizados];

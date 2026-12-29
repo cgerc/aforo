@@ -17,7 +17,7 @@ import { verificarConexion, pool, createOrder, getOrderById, getOrderByPreferenc
 // Importar middleware de autenticación
 import { requireAuth, usuarioEsDuenoDeEvento, leerTokenSesion } from './middleware/auth.js';
 import { rateLimitCompartido as rateLimit } from './middleware/rateLimit.js';
-import { crearTokenOrden, calcularExpTicket, crearFirmaWebhookValida } from './utils/seguridad.js';
+import { crearTokenOrden, calcularExpTicket, crearFirmaWebhookValida, esAdminPublicidad, idsAdminPublicidad, formatoTokenValidador } from './utils/seguridad.js';
 import { validarImagen, validarEnlace } from './utils/validacion.js';
 import { FUENTES_IMAGEN, urlImagen, anchoValido, imagenOptimizada, COLUMNAS_EVENTO_SIN_IMAGENES, resumenImagenSql, urlImagenResumen } from './utils/imagenes.js';
 
@@ -1047,8 +1047,12 @@ app.get('/api/publicidad',
       .eq('activo', true)
       .order('created_at', { ascending: false });
 
+    // [SEGURIDAD] La portada solo muestra banners de las cuentas administradoras.
+    const adminsPublicidad = idsAdminPublicidad(process.env.PUBLICIDAD_ADMIN_IDS);
     if (usuarioId) {
       query = query.eq('usuario_id', Number(usuarioId));
+    } else {
+      query = query.in('usuario_id', adminsPublicidad);
     }
 
     // [RENDIMIENTO] Sin descargar el base64 del banner: solo su versión.
@@ -1056,7 +1060,7 @@ app.get('/api/publicidad',
     let { data, error } = consulta;
     if (!error && !resumenes) {
       let completa = supabase.from('publicidad').select('*').eq('activo', true).order('created_at', { ascending: false });
-      if (usuarioId) completa = completa.eq('usuario_id', Number(usuarioId));
+      completa = usuarioId ? completa.eq('usuario_id', Number(usuarioId)) : completa.in('usuario_id', adminsPublicidad);
       ({ data, error } = await completa);
     }
 
@@ -1084,6 +1088,10 @@ app.post('/api/publicidad', requireAuth, async (req, res) => {
   try {
     if (!supabase) {
       return res.status(503).json({ error: 'Supabase no está configurado.' });
+    }
+    // [SEGURIDAD] Solo la cuenta de Vive Ticket publica banners en la portada.
+    if (!esAdminPublicidad(req.user?.id, process.env.PUBLICIDAD_ADMIN_IDS)) {
+      return res.status(403).json({ error: 'Solo Vive Ticket puede publicar banners en la portada.' });
     }
     const { titulo, imagen, enlace } = req.body || {};
     if (!imagen) {
@@ -2041,8 +2049,12 @@ app.get('/api/validador/info/:token', async (req, res) => {
     const { token } = req.params;
     if (!token) return res.status(400).json({ error: 'Token requerido' });
 
+    // [SEGURIDAD] Formato inválido -> 404 claro, sin consultar la base (antes daba 500).
+    const formato = formatoTokenValidador(token);
+    if (!formato) return res.status(404).json({ error: 'Enlace de validador no válido.' });
+
     let evento = null;
-    const esUUID = String(token).includes('-');
+    const esUUID = formato === 'uuid';
 
     if (supabase) {
       const query = supabase.from('eventos').select('id, titulo, fecha, comuna, validador_token');
@@ -2101,7 +2113,9 @@ app.post('/api/validador/scan',
 
     // 2. Resolver el ID del evento según si recibimos un UUID seguro o un ID numérico
     let eventoIdAutorizado = null;
-    const esUUID = String(tokenRecibido).includes('-');
+    const formatoValidador = formatoTokenValidador(tokenRecibido);
+    if (!formatoValidador) return res.status(404).json({ ok: false, error: 'Enlace de validador no válido.' });
+    const esUUID = formatoValidador === 'uuid';
 
     if (esUUID) {
       if (supabase) {

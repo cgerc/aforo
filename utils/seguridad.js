@@ -75,3 +75,28 @@ export function crearFirmaWebhookValida(mpWebhookSecret) {
     return a.length === b.length && crypto.timingSafeEqual(a, b);
   };
 }
+// [SEGURIDAD] Solo estas cuentas de organizador pueden publicar banners en la
+// portada. Por defecto, la cuenta de Vive Ticket (id 3). Se puede sobrescribir
+// con PUBLICIDAD_ADMIN_IDS="3,7" en Vercel.
+export function idsAdminPublicidad(valorEnv) {
+  const ids = String(valorEnv ?? '')
+    .split(',')
+    .map((v) => Number(v.trim()))
+    .filter((n) => Number.isInteger(n) && n > 0);
+  return ids.length ? ids : [3];
+}
+
+export function esAdminPublicidad(userId, valorEnv) {
+  const id = Number(userId);
+  return Number.isInteger(id) && idsAdminPublicidad(valorEnv).includes(id);
+}
+
+// [SEGURIDAD] El enlace del validador es un UUID o, en eventos antiguos, un ID
+// numérico. Cualquier otro formato se rechaza antes de consultar la base.
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+export function formatoTokenValidador(token) {
+  const t = String(token ?? '').trim();
+  if (UUID_RE.test(t)) return 'uuid';
+  if (/^[1-9][0-9]{0,9}$/.test(t)) return 'id';
+  return null;
+}

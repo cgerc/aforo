@@ -17,7 +17,7 @@ import { verificarConexion, pool, createOrder, getOrderById, getOrderByPreferenc
 // Importar middleware de autenticación
 import { requireAuth, usuarioEsDuenoDeEvento, leerTokenSesion } from './middleware/auth.js';
 import { rateLimitCompartido as rateLimit } from './middleware/rateLimit.js';
-import { crearTokenOrden, calcularExpTicket, crearFirmaWebhookValida, esAdminPublicidad, idsAdminPublicidad, formatoTokenValidador } from './utils/seguridad.js';
+import { crearTokenOrden, calcularExpTicket, crearFirmaWebhookValida, esAdminPublicidad, idsAdminPublicidad, formatoTokenValidador, esAdminTalleres } from './utils/seguridad.js';
 import { validarImagen, validarEnlace } from './utils/validacion.js';
 import { FUENTES_IMAGEN, urlImagen, anchoValido, imagenOptimizada, COLUMNAS_EVENTO_SIN_IMAGENES, resumenImagenSql, urlImagenResumen } from './utils/imagenes.js';
 
@@ -776,6 +776,9 @@ app.get('/api/eventos/mios', requireAuth, async (req, res) => {
 // CREAR UN NUEVO EVENTO
 app.post('/api/eventos', requireAuth, async (req, res) => {
   try {
+    if (!esAdminTalleres(req.user?.email, process.env.TALLERES_ADMIN_EMAILS)) {
+      return res.status(403).json({ error: 'Solo Vive Ticket puede publicar talleres.' });
+    }
     if (!supabase) {
       return res.status(503).json({ error: 'Supabase no está configurado.' });
     }

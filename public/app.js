@@ -11,6 +11,8 @@
 
   // ---------- utilidades ----------
   // [SEGURIDAD] Todo texto que viene de la BD se escapa antes de ir al HTML.
+  // Precios ocultos temporalmente en la portada (el checkout sigue mostrando el total).
+  const MOSTRAR_PRECIOS = false;
   const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const clp = n => '$' + Math.round(Number(n) || 0).toLocaleString('es-CL');
   const norm = s => String(s || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().trim();
@@ -219,7 +221,7 @@
             <p class="slide-tag"><i></i>${esc(t.categoria)} · ${esc(t.comuna)}${t.pasado ? ' <span class="fin">Realizado</span>' : ''}</p>
             <${h} class="${h === 'h2' ? 'h1-like' : ''}">${esc(t.titulo)}</${h}>
             ${t.profesional ? `<p class="slide-prof">${avatar}<span>Imparte <b>${esc(t.profesional)}</b></span></p>` : ''}
-            <p class="slide-date"><span>${corto(t.d)}</span><span>${hora(t.d)}</span><span class="price">${clp(t.precio)}</span></p>
+            <p class="slide-date"><span>${corto(t.d)}</span><span>${hora(t.d)}</span>${MOSTRAR_PRECIOS ? `<span class="price">${clp(t.precio)}</span>` : ''}</p>
             <div class="slide-cta">
               ${botonComprar(t)}
               <button class="btn btn-line" type="button" data-info="${t.id}">${textoInfo(t)}</button>
@@ -360,13 +362,13 @@
         ? '<span class="tleft sin">Sin cupos</span>'
         : `<span class="tleft ${t.quedan <= 3 ? 'hot' : ''}">${t.quedan <= 3 ? '¡Últimos ' + t.quedan + '!' : t.quedan + ' cupos'}</span>`;
       el.innerHTML = `
-        <button class="ticket-open" type="button" data-open="${t.id}" aria-label="Ver detalle: ${esc(t.titulo)}, ${esc(largo(t.d))}, ${esc(t.comuna)}, ${clp(t.precio)}"></button>
+        <button class="ticket-open" type="button" data-open="${t.id}" aria-label="Ver detalle: ${esc(t.titulo)}, ${esc(largo(t.d))}, ${esc(t.comuna)}${MOSTRAR_PRECIOS ? ', ' + clp(t.precio) : ''}"></button>
         <div class="ticket-img"><img ${imgAttrs(t.img, '(min-width: 1024px) 400px, (min-width: 640px) 50vw, 100vw')} alt="" loading="lazy" decoding="async"><span class="ticket-cat">${esc(t.categoria)}</span></div>
         <div class="ticket-cut"></div>
         <div class="ticket-body">
           <div class="tdate" aria-hidden="true"><small>${DIAS[t.d.getDay()]}</small><b>${dos(t.d.getDate())}</b><small>${MESES[t.d.getMonth()]}</small></div>
           <div><h3>${esc(t.titulo)}</h3><p class="tmeta">${hora(t.d)} h · ${esc(t.comuna)}</p></div>
-          <div class="tfoot"><span class="tprice">${clp(t.precio)}</span>${left}</div>
+          <div class="tfoot">${MOSTRAR_PRECIOS ? `<span class="tprice">${clp(t.precio)}</span>` : '<span></span>'}${left}</div>
         </div>
         <div class="ticket-actions">
           <button class="btn btn-info" type="button" data-info="${t.id}">${textoInfo(t)}</button>
@@ -432,7 +434,7 @@
 
     T.forEach(t => {
       const li = document.createElement('li');
-      li.innerHTML = `<button type="button"><span class="pin-n">${num.get(t.id)}</span><span><b>${esc(t.titulo)}</b><small>${corto(t.d)}${t.d.getFullYear() !== new Date().getFullYear() ? ' ' + t.d.getFullYear() : ''} · ${esc(t.comuna)}${t.pasado ? ' · Realizado' : ''}</small></span><span class="mp">${clp(t.precio)}</span></button>`;
+      li.innerHTML = `<button type="button"><span class="pin-n">${num.get(t.id)}</span><span><b>${esc(t.titulo)}</b><small>${corto(t.d)}${t.d.getFullYear() !== new Date().getFullYear() ? ' ' + t.d.getFullYear() : ''} · ${esc(t.comuna)}${t.pasado ? ' · Realizado' : ''}</small></span>${MOSTRAR_PRECIOS ? `<span class="mp">${clp(t.precio)}</span>` : ''}</button>`;
       li.querySelector('button').addEventListener('click', () => enfocar(t.id, true));
       list.appendChild(li); items.set(t.id, li);
     });
@@ -480,7 +482,7 @@
       conGeo.forEach(t => {
         // dos talleres en la misma dirección: se separan un poco para que ambos se vean
         const key = t.lat.toFixed(4) + ',' + t.lng.toFixed(4), n = vistos.get(key) || 0; vistos.set(key, n + 1);
-        const icon = L.divIcon({ className: 'vt-pin', html: `<span><i>${num.get(t.id)}</i><em>${clp(t.precio)}</em></span>`, iconSize: [0, 0] });
+        const icon = L.divIcon({ className: 'vt-pin', html: `<span><i>${num.get(t.id)}</i>${MOSTRAR_PRECIOS ? `<em>${clp(t.precio)}</em>` : ''}</span>`, iconSize: [0, 0] });
         const m = L.marker([t.lat + n * .0009, t.lng + n * .0012], { icon, title: t.titulo, keyboard: true, riseOnHover: true });
         m.bindPopup(`<div class="pop"><b>${esc(t.titulo)}</b><p>${esc(largo(t.d))}<br>${esc(t.direccion)}, ${esc(t.comuna)}</p>
           <div class="slide-cta"><button class="btn" type="button" data-open="${t.id}">Ver taller</button>
@@ -544,7 +546,8 @@
     const ml = $('#sMapLink');
     ml.hidden = !(t.lat && t.lng);
     if (t.lat && t.lng) ml.href = `https://www.google.com/maps?q=${t.lat},${t.lng}`;
-    $('#sPrice').textContent = clp(t.precio);
+    $('#sPrice').textContent = MOSTRAR_PRECIOS ? clp(t.precio) : '';
+    $('#sPrice').parentElement.hidden = !MOSTRAR_PRECIOS;
     $('#sLeft').textContent = t.pasado ? 'Este taller ya se realizó' : t.quedan === null ? '' : t.sinCupo ? 'Sin cupos disponibles' : `Quedan ${t.quedan} de ${t.cupos} cupos`;
     const buy = $('#sBuy');
     buy.disabled = !!textoNoCompra(t);

@@ -91,6 +91,28 @@ export function esAdminPublicidad(userId, valorEnv) {
   return Number.isInteger(id) && idsAdminPublicidad(valorEnv).includes(id);
 }
 
+// [SEGURIDAD] Solo la cuenta de Vive Ticket puede publicar talleres nuevos.
+// El correo autorizado se guarda como hash SHA-256 para no dejarlo en texto
+// plano en el repositorio público. Se puede sobrescribir con
+// TALLERES_ADMIN_EMAILS="correo1,correo2" en Vercel.
+const HASHES_ADMIN_TALLERES = ['7c47f1473b359b59306df19c1af00b428e48c8b7ac5f35d281b93af245a185c2'];
+
+export function hashCorreo(correo) {
+  return crypto.createHash('sha256').update(String(correo ?? '').trim().toLowerCase()).digest('hex');
+}
+
+export function esAdminTalleres(correo, valorEnv) {
+  const limpio = String(correo ?? '').trim().toLowerCase();
+  if (!limpio) return false;
+  const desdeEnv = String(valorEnv ?? '')
+    .split(',')
+    .map((v) => v.trim().toLowerCase())
+    .filter(Boolean)
+    .map(hashCorreo);
+  const permitidos = desdeEnv.length ? desdeEnv : HASHES_ADMIN_TALLERES;
+  return permitidos.includes(hashCorreo(limpio));
+}
+
 // [SEGURIDAD] El enlace del validador es un UUID o, en eventos antiguos, un ID
 // numérico. Cualquier otro formato se rechaza antes de consultar la base.
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;

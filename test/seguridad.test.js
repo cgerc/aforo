@@ -98,3 +98,18 @@ test('validador: formato del enlace', () => {
   assert.equal(formatoTokenValidador(''), null);
   assert.equal(formatoTokenValidador("1; DROP TABLE"), null);
 });
+
+import { esAdminTalleres, hashCorreo } from '../utils/seguridad.js';
+
+test('talleres: solo los correos administradores pueden publicar talleres', () => {
+  const env = 'Duena@Ejemplo.cl, otra@ejemplo.cl';
+  assert.equal(esAdminTalleres('duena@ejemplo.cl', env), true);
+  assert.equal(esAdminTalleres('  DUENA@ejemplo.cl ', env), true);
+  assert.equal(esAdminTalleres('otra@ejemplo.cl', env), true);
+  assert.equal(esAdminTalleres('intruso@ejemplo.cl', env), false);
+  assert.equal(esAdminTalleres('', env), false);
+  assert.equal(esAdminTalleres(undefined, env), false);
+  // Sin variable de entorno: un correo cualquiera no pasa
+  assert.equal(esAdminTalleres('intruso@ejemplo.cl', undefined), false);
+  assert.equal(hashCorreo(' A@B.cl '), hashCorreo('a@b.cl'));
+});
